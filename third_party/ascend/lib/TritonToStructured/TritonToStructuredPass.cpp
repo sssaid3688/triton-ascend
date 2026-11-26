@@ -66,6 +66,10 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LogicalResult.h"
 
+namespace TritonToStructured {
+void populateCompositeAccessPatterns(RewritePatternSet &, bool);
+}
+
 #define DEBUG_TYPE "triton-to-structured"
 
 using namespace mlir;
@@ -142,6 +146,13 @@ void TritonToStructuredPass::runOnOperation() {
     LLVM_DEBUG({ moduleOp->emitRemark("PtrAnalysis: rewrite MemOp failed"); });
   }
 
+  if (enableCompositeIndexLinearization) {
+    RewritePatternSet compositePatterns(&getContext());
+    TritonToStructured::populateCompositeAccessPatterns(compositePatterns, optimizeDynamicOffset);
+    if (failed(applyPatternsGreedily(moduleOp, std::move(compositePatterns))))
+      signalPassFailure();
+  }
+
   if (failed(processSplatBinaryOperations(moduleOp))) {
     moduleOp.emitWarning("Splat binary op processing failed");
   }
@@ -161,7 +172,9 @@ triton::createTritonToStructuredPass() {
 
 std::unique_ptr<OperationPass<ModuleOp>>
 triton::createTritonToStructuredPass(bool enableMaskFallbackConversion,
-                                     bool optimizeDynamicOffset) {
+                                     bool optimizeDynamicOffset,
+                                     bool enableCompositeIndexLinearization) {
   return std::make_unique<TritonToStructuredPass>(enableMaskFallbackConversion,
-                                                  optimizeDynamicOffset);
+                                                  optimizeDynamicOffset,
+                                                  enableCompositeIndexLinearization);
 }

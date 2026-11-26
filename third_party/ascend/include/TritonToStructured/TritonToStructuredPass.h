@@ -37,7 +37,7 @@ namespace triton {
 std::unique_ptr<OperationPass<ModuleOp>> createTritonToStructuredPass();
 
 std::unique_ptr<OperationPass<ModuleOp>> createTritonToStructuredPass(bool,
-                                                                      bool);
+                                                                      bool, bool = false);
 
 } // namespace triton
 } // namespace mlir
@@ -51,7 +51,9 @@ public:
   TritonToStructuredPass() = default;
 
   TritonToStructuredPass(bool enableMaskFallbackConversion,
-                         bool optimizeDynamicOffset) {
+                         bool optimizeDynamicOffset,
+                         bool enableCompositeIndexLinearization = false) {
+    this->enableCompositeIndexLinearization = enableCompositeIndexLinearization;
     this->enableMaskFallbackConversion = enableMaskFallbackConversion;
     this->optimizeDynamicOffset = optimizeDynamicOffset;
   };

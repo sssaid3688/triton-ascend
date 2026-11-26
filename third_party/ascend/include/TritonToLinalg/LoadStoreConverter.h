@@ -44,6 +44,8 @@ namespace LoadStoreConverter {
 using namespace mlir;
 using namespace triton;
 
+void populateCompositeAssemblyPatterns(RewritePatternSet &patterns);
+
 class AddPtrConverter : public OpConversionPattern<triton::AddPtrOp> {
 public:
   using OpConversionPattern<triton::AddPtrOp>::OpConversionPattern;

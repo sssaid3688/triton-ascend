@@ -359,10 +359,13 @@ void init_triton_ascend_passes_ttir(py::module &&m) {
 
   m.def("add_triton_to_structure",
         [](mlir::PassManager &pm, bool enableMaskFallbackConversion,
-           bool optimizeDynamicOffset) {
+           bool optimizeDynamicOffset, bool enableCompositeIndexLinearization) {
           pm.addPass(mlir::triton::createTritonToStructuredPass(
-              enableMaskFallbackConversion, optimizeDynamicOffset));
-        });
+              enableMaskFallbackConversion, optimizeDynamicOffset,
+              enableCompositeIndexLinearization));
+        }, py::arg("pm"), py::arg("enable_mask_fallback_conversion"),
+        py::arg("optimize_dynamic_offset"),
+        py::arg("enable_composite_index_linearization") = false);
 
   m.def("add_triton_control_flow_opt", [](mlir::PassManager &pm) {
     pm.addPass(mlir::triton::createTritonControlFlowOptPass());

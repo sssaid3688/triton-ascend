@@ -64,6 +64,7 @@
 #include "llvm/Support/Debug.h"
 
 #include <cassert>
+#include <functional>
 #include <numeric>
 #include <type_traits>
 
@@ -231,6 +232,13 @@ LogicalResult
 LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
                                ConversionPatternRewriter &rewriter) const {
 
+  // The indirect SIMT path carries volatile to the backend. A plain memref
+  // load/copy does not; reject unsupported leftovers instead of silently
+  // weakening the number/order of observable volatile reads.
+  if (op.getIsVolatile())
+    return rewriter.notifyMatchFailure(
+        op, "volatile load requires the indirect SIMT lowering path");
+
   // Check if tt.load is modified by AddPtrConverter to a specified state.
   if (checkModifiedByAddPtrConverter(op).succeeded()) {
     return continueModifyFromAddPtrConverter(op, adaptor, rewriter);
@@ -248,26 +256,32 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
     auto resTy = op.getResult().getType();
     auto idxZero =
         rewriter.create<arith::ConstantOp>(loc, rewriter.getIndexAttr(0));
-    auto loadedValue = rewriter
-                           .create<memref::LoadOp>(loc, resTy, scalarMemref,
-                                                   idxZero.getResult())
-                           .getResult();
-    propagateWasBoolToInt8Attr(op.getOperation(), loadedValue.getDefiningOp(),
-                               rewriter);
-    if (mask && other) {
-      mask = rewriter.create<triton::SplatOp>(
-          loc, RankedTensorType::get({1}, mask.getType()), mask);
-      loadedValue = rewriter.create<triton::SplatOp>(
-          loc, RankedTensorType::get({1}, loadedValue.getType()), loadedValue);
-      other = rewriter.create<triton::SplatOp>(
-          loc, RankedTensorType::get({1}, other.getType()), other);
-      loadedValue =
-          rewriter.create<arith::SelectOp>(loc, mask, loadedValue, other);
-      rewriter.replaceOpWithNewOp<tensor::ExtractOp>(op, loadedValue,
-                                                     ValueRange({idxZero}));
-    } else {
-      rewriter.replaceOp(op, loadedValue);
+    auto emitLoad = [&]() -> Value {
+      Value value = rewriter.create<memref::LoadOp>(
+          loc, resTy, scalarMemref, idxZero.getResult());
+      propagateWasBoolToInt8Attr(op.getOperation(), value.getDefiningOp(),
+                                rewriter);
+      return value;
+    };
+    if (!mask) {
+      rewriter.replaceOp(op, emitLoad());
+      return success();
     }
+    // A post-load select does not protect an inactive (possibly invalid)
+    // address. Preserve the scalar mask as control flow around the read.
+    auto branch = rewriter.create<scf::IfOp>(
+        loc, TypeRange{resTy}, adaptor.getMask(), true);
+    {
+      OpBuilder::InsertionGuard guard(rewriter);
+      rewriter.setInsertionPointToStart(branch.thenBlock());
+      rewriter.create<scf::YieldOp>(loc, emitLoad());
+      rewriter.setInsertionPointToStart(branch.elseBlock());
+      Value inactive = adaptor.getOther();
+      if (!inactive)
+        inactive = rewriter.create<arith::ConstantOp>(loc, rewriter.getZeroAttr(resTy));
+      rewriter.create<scf::YieldOp>(loc, inactive);
+    }
+    rewriter.replaceOp(op, branch.getResults());
     return success();
   }
 
@@ -1090,6 +1104,130 @@ AtomicMaxMinCanonicalizer::matchAndRewrite(triton::AtomicRMWOp op,
   return success();
 }
 
+// A segmented store uses a static carrier so TT tensor shapes stay static:
+//   empty<C> <- insert_slice(valid dynamic prefix) <- expand_shape<Q x P>.
+// The store mask restricts every access to that prefix. Read directly from the
+// inserted tensor instead of materializing the carrier in local memory.
+static Value stripSegmentIndexCasts(Value value) {
+  while (auto cast = value.getDefiningOp<arith::IndexCastOp>()) {
+    auto source = cast.getIn();
+    unsigned sourceWidth = source.getType().isIndex()
+                               ? 64
+                               : source.getType().getIntOrFloatBitWidth();
+    unsigned destWidth = value.getType().isIndex()
+                             ? 64
+                             : value.getType().getIntOrFloatBitWidth();
+    if (sourceWidth > destWidth)
+      break;
+    value = source;
+  }
+  return value;
+}
+
+static bool segmentPrefixBoundedBy(OpFoldResult request, OpFoldResult bound,
+                                   unsigned depth = 0) {
+  if (request == bound)
+    return true;
+  auto requestInt = getConstantIntValue(request);
+  auto boundInt = getConstantIntValue(bound);
+  if (requestInt && boundInt)
+    return *requestInt >= 0 && *requestInt <= *boundInt;
+  if (depth > 8)
+    return false;
+  auto requestedValue = dyn_cast<Value>(request);
+  auto boundValue = dyn_cast<Value>(bound);
+  if (!requestedValue)
+    return requestInt && *requestInt == 0;
+  requestedValue = stripSegmentIndexCasts(requestedValue);
+  if (boundValue && requestedValue == stripSegmentIndexCasts(boundValue))
+    return true;
+  if (auto min = requestedValue.getDefiningOp<arith::MinSIOp>())
+    return segmentPrefixBoundedBy(getAsOpFoldResult(min.getLhs()), bound,
+                                  depth + 1) ||
+           segmentPrefixBoundedBy(getAsOpFoldResult(min.getRhs()), bound,
+                                  depth + 1);
+  // A well-formed inserted prefix has a non-negative length, so clamping a
+  // request below that length against zero cannot exceed the inserted extent.
+  if (auto max = requestedValue.getDefiningOp<arith::MaxSIOp>())
+    return segmentPrefixBoundedBy(getAsOpFoldResult(max.getLhs()), bound,
+                                  depth + 1) &&
+           segmentPrefixBoundedBy(getAsOpFoldResult(max.getRhs()), bound,
+                                  depth + 1);
+  return false;
+}
+
+static Value bypassSegmentStoreCarrier(tensor::ExtractSliceOp requested,
+                                       PatternRewriter &rewriter) {
+  Value carrier = requested.getSource();
+  auto expand = carrier.getDefiningOp<tensor::ExpandShapeOp>();
+  auto carrierType = cast<RankedTensorType>(carrier.getType());
+  int64_t innerSize = 1;
+  if (expand) {
+    if (carrierType.getRank() != 2 || !carrierType.hasStaticShape() ||
+        cast<RankedTensorType>(expand.getSrc().getType()).getRank() != 1 ||
+        expand.getReassociationIndices() !=
+            SmallVector<ReassociationIndices>{{0, 1}})
+      return {};
+    innerSize = carrierType.getDimSize(1);
+    carrier = expand.getSrc();
+  } else if (carrierType.getRank() != 1) {
+    return {};
+  }
+  auto inserted = carrier.getDefiningOp<tensor::InsertSliceOp>();
+  if (!inserted || !inserted.getDest().getDefiningOp<tensor::EmptyOp>() ||
+      inserted.getMixedOffsets().size() != 1 ||
+      !isZero(inserted.getMixedOffsets()[0]) ||
+      !isOne(inserted.getMixedStrides()[0]))
+    return {};
+  // The inserted prefix covers whole rows. Any legal column interval of
+  // the original carrier remains legal in the direct source with that same
+  // inner extent; only the outer row prefix must start at zero.
+  if (!isZero(requested.getMixedOffsets().front()))
+    return {};
+  for (auto stride : requested.getMixedStrides())
+    if (!isOne(stride))
+      return {};
+  auto prefixSize = inserted.getMixedSizes()[0];
+  OpFoldResult prefixRows = prefixSize;
+  if (expand && innerSize != 1) {
+    if (auto n = getConstantIntValue(prefixSize)) {
+      if (*n % innerSize)
+        return {};
+      prefixRows = rewriter.getIndexAttr(*n / innerSize);
+    } else {
+      Value dynamicSize = stripSegmentIndexCasts(cast<Value>(prefixSize));
+      auto mul = dynamicSize.getDefiningOp<arith::MulIOp>();
+      if (!mul)
+        return {};
+      auto left = getConstantIntValue(getAsOpFoldResult(mul.getLhs()));
+      auto right = getConstantIntValue(getAsOpFoldResult(mul.getRhs()));
+      if (left && *left == innerSize)
+        prefixRows = getAsOpFoldResult(mul.getRhs());
+      else if (right && *right == innerSize)
+        prefixRows = getAsOpFoldResult(mul.getLhs());
+      else
+        return {};
+    }
+  }
+  auto sizes = requested.getMixedSizes();
+  if (!segmentPrefixBoundedBy(sizes[0], prefixRows))
+    return {};
+  Value source = inserted.getSource();
+  if (expand) {
+    auto sourceType = cast<RankedTensorType>(source.getType());
+    auto rows = getConstantIntValue(prefixRows);
+    auto expandedType =
+        RankedTensorType::get({rows ? *rows : ShapedType::kDynamic, innerSize},
+                              sourceType.getElementType());
+    source = rewriter.create<tensor::ExpandShapeOp>(
+        requested.getLoc(), expandedType, source,
+        SmallVector<ReassociationIndices>{{0, 1}});
+  }
+  return rewriter.create<tensor::ExtractSliceOp>(
+      requested.getLoc(), requested.getType(), source,
+      requested.getMixedOffsets(), sizes, requested.getMixedStrides());
+}
+
 StoreConverter::StoreConverter(MLIRContext *context)
     : OpConversionPattern<triton::StoreOp>(context) {}
 
@@ -1171,9 +1309,14 @@ StoreConverter::matchAndRewrite(triton::StoreOp op, OpAdaptor adaptor,
   }
   LLVM_DEBUG({ llvm::dbgs() << *getModuleOpFromOperation(op) << "\n"; });
   auto srcSlice = mstate.getExtractSlice(val, loc, rewriter);
+  Value storeSource = srcSlice;
+  if (Value direct = bypassSegmentStoreCarrier(srcSlice, rewriter)) {
+    storeSource = direct;
+    rewriter.eraseOp(srcSlice);
+  }
   auto dstSubview = mstate.getSubview(ptr, loc, rewriter);
   auto storeOp = rewriter.create<bufferization::MaterializeInDestinationOp>(
-      loc, srcSlice, dstSubview);
+      loc, storeSource, dstSubview);
   storeOp.setWritable(true);
   rewriter.eraseOp(op);
   return success();
@@ -1258,5 +1401,7 @@ LogicalResult ReinterpretCastStrideCanonicalizer::matchAndRewrite(
 
   return success();
 }
+
+#include "CompositeAssembly.inc"
 
 } // namespace LoadStoreConverter

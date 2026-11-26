@@ -1099,6 +1099,7 @@ void TritonToLinalgPass::runOnOperation() {
     RewritePatternSet foldPatterns(&getContext());
     TTOpConverters::populatePostConversionCanonicalizationPatterns(
         foldPatterns);
+    LoadStoreConverter::populateCompositeAssemblyPatterns(foldPatterns);
 
     if (failed(applyPatternsGreedily(moduleOp, std::move(foldPatterns)))) {
       moduleOp->emitError("failed to fold one-hot gather after max_with_index");

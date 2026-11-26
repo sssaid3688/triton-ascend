@@ -33,11 +33,15 @@
 #include "mlir/Dialect/Bufferization/IR/Bufferization.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "mlir/Transforms/Passes.h"
 
 #include "llvm/ADT/STLExtras.h"
+#include <functional>
+#include <limits>
 
 #define DEBUG_TYPE "triton-unstructure-converter"
 
@@ -174,7 +178,8 @@ LogicalResult tryRewriteIndirectFastPath(MemAccOpTy op, Location loc,
     }
     auto indirect = rewriter.create<triton::ascend::IndirectLoadOp>(
         loc, resultType, newPtr, ptrOffset, mask, other,
-        ConverterUtils::requiresVolatileIndirectLoad(op.getPtr(), op));
+        op.getIsVolatile() ||
+            ConverterUtils::requiresVolatileIndirectLoad(op.getPtr(), op));
     rewriter.replaceOp(op, indirect.getResult());
     LLVM_DEBUG({
       auto &os = llvm::dbgs();
@@ -325,8 +330,18 @@ template <typename... Args>
 triton::LoadOp UnstructuredMemAccessConverter<triton::LoadOp>::createMemAccOp(
     triton::LoadOp op, Value ptrToAccess, Location loc,
     PatternRewriter &rewriter, Args &&...args) const {
-  return rewriter.create<triton::LoadOp>(loc, ptrToAccess, op.getCache(),
-                                         op.getEvict(), op.getIsVolatile());
+  // The retained tensor axes are proved wholly active before this path is
+  // selected. The other axes are already clipped by their loop bounds.
+  if (isa<RankedTensorType>(ptrToAccess.getType()))
+    return rewriter.create<triton::LoadOp>(
+        loc, ptrToAccess, op.getCache(), op.getEvict(), op.getIsVolatile());
+  Value mask, other;
+  if (op.getMask())
+    mask = createExtractOp(loc, op.getMask(), rewriter, std::forward<Args>(args)...);
+  if (op.getOther())
+    other = createExtractOp(loc, op.getOther(), rewriter, std::forward<Args>(args)...);
+  return rewriter.create<triton::LoadOp>(loc, ptrToAccess, mask, other,
+                                         op.getCache(), op.getEvict(), op.getIsVolatile());
 }
 
 template <>
@@ -414,6 +429,119 @@ triton::StoreOp UnstructuredMemAccessConverter<triton::StoreOp>::createMemAccOp(
                                           extractedMask);
 }
 
+// Only a proved rectangular domain may be compressed to one scalar read.
+// This deliberately does not use per-lane reductions for unrecognized masks.
+static Value scalarLikeLoadActiveImpl(triton::LoadOp op, PatternRewriter &rewriter) {
+  auto shape = cast<RankedTensorType>(op.getType()).getShape();
+  auto loc = op.getLoc();
+  auto c = [&](int64_t n) -> Value { return rewriter.create<arith::ConstantIndexOp>(loc, n); };
+  auto min = [&](Value a, Value b) -> Value { return rewriter.createOrFold<arith::MinSIOp>(loc, a, b); };
+  auto max = [&](Value a, Value b) -> Value { return rewriter.createOrFold<arith::MaxSIOp>(loc, a, b); };
+  auto idx = [&](OpFoldResult v) -> Value { return getValueOrCreateConstantIndexOp(rewriter, loc, v); };
+  SmallVector<Value> lo, hi;
+  for (int64_t size : shape) { lo.push_back(c(0)); hi.push_back(c(size)); }
+  Value active = rewriter.create<arith::ConstantOp>(loc, rewriter.getBoolAttr(true));
+  unsigned budget = 256;
+  using Range = std::pair<int64_t, int64_t>;
+  std::function<std::optional<Range>(Value)> coordinate = [&](Value v) -> std::optional<Range> {
+    if (!budget) return {};
+    --budget;
+    auto type = dyn_cast<ShapedType>(v.getType());
+    auto integerType = dyn_cast<IntegerType>(type ? type.getElementType() : v.getType());
+    if (!integerType || integerType.getWidth() > 64) return {};
+    unsigned bits = integerType.getWidth();
+    int64_t lower = bits == 64 ? INT64_MIN : -(int64_t(1) << (bits - 1));
+    int64_t upper = bits == 64 ? INT64_MAX : (int64_t(1) << (bits - 1)) - 1;
+    if (auto constant = v.getDefiningOp<arith::ConstantOp>()) {
+      if (auto dense = dyn_cast<DenseIntElementsAttr>(constant.getValue()); dense && dense.isSplat()) {
+        int64_t n = dense.getSplatValue<APInt>().getSExtValue(); return Range{n, n};
+      }
+    }
+    if (auto range = v.getDefiningOp<triton::MakeRangeOp>())
+      return Range{range.getStart(), range.getEnd() - 1};
+    if (auto expand = v.getDefiningOp<triton::ExpandDimsOp>()) return coordinate(expand.getSrc());
+    if (auto broadcast = v.getDefiningOp<triton::BroadcastOp>()) return coordinate(broadcast.getSrc());
+    if (auto ext = v.getDefiningOp<arith::ExtSIOp>()) return coordinate(ext.getIn());
+    auto *def = v.getDefiningOp();
+    if (!isa_and_nonnull<arith::AddIOp, arith::SubIOp>(def)) return {};
+    auto a = coordinate(def->getOperand(0)), b = coordinate(def->getOperand(1));
+    if (!a || !b) return {};
+    bool add = isa<arith::AddIOp>(def);
+    __int128 first = add ? (__int128)a->first + b->first : (__int128)a->first - b->second;
+    __int128 last = add ? (__int128)a->second + b->second : (__int128)a->second - b->first;
+    if (first < lower || last > upper) return {};
+    return Range{(int64_t)first, (int64_t)last};
+  };
+  std::function<bool(Value, SmallVector<Operation *>)> visit = [&](Value v, SmallVector<Operation *> views) {
+    if (!budget) return false;
+    --budget;
+    if (v.getType().isInteger(1)) {
+      active = rewriter.create<arith::AndIOp>(loc, active, v); return true;
+    }
+    if (auto constant = v.getDefiningOp<arith::ConstantOp>()) {
+      auto dense = dyn_cast<DenseIntElementsAttr>(constant.getValue());
+      if (!dense || !dense.isSplat()) return false;
+      if (dense.getSplatValue<APInt>().isZero())
+        active = rewriter.create<arith::ConstantOp>(loc, rewriter.getBoolAttr(false));
+      return true;
+    }
+    if (auto splat = v.getDefiningOp<triton::SplatOp>())
+      return splat.getSrc().getType().isInteger(1) && visit(splat.getSrc(), {});
+    if (auto conjunction = v.getDefiningOp<arith::AndIOp>())
+      return visit(conjunction.getLhs(), views) && visit(conjunction.getRhs(), views);
+    auto *def = v.getDefiningOp();
+    if (isa_and_nonnull<triton::BroadcastOp, triton::ExpandDimsOp>(def)) {
+      views.push_back(def); return visit(def->getOperand(0), views);
+    }
+    auto cmp = dyn_cast_or_null<arith::CmpIOp>(def);
+    if (!cmp || (cmp.getPredicate() != arith::CmpIPredicate::slt &&
+                 cmp.getPredicate() != arith::CmpIPredicate::sge))
+      return false;
+    auto range = coordinate(cmp.getLhs());
+    // MaskState clamps the RHS to [start,end] before subtraction for slt/sge,
+    // so even MIN/MAX bounds are safe. Its one-past-end must itself fit index.
+    // Other comparisons (notably eq/sle) do not provide this same guarantee.
+    if (!range || range->second == INT64_MAX)
+      return false;
+    auto coordinateType = dyn_cast<RankedTensorType>(cmp.getLhs().getType());
+    if (!coordinateType || llvm::none_of(coordinateType.getShape(), [](int64_t n) { return n > 1; }))
+      return false;
+    for (Operation *view : llvm::reverse(views)) {
+      IRMapping mapping; mapping.map(view->getOperand(0), v);
+      v = rewriter.clone(*view, mapping)->getResult(0);
+    }
+    MaskState state;
+    if (failed(state.parse(v, loc, rewriter)) || !state.isMask() || state.getRank() != shape.size())
+      return false;
+    for (unsigned axis = 0; axis < shape.size(); ++axis) {
+      Value start = idx(state.offsets[axis]);
+      Value end = rewriter.createOrFold<arith::AddIOp>(loc, start, idx(state.dims[axis]));
+      lo[axis] = max(lo[axis], start); hi[axis] = min(hi[axis], end);
+    }
+    return true;
+  };
+  if (!visit(op.getMask(), {})) return {};
+  for (unsigned axis = 0; axis < shape.size(); ++axis) {
+    Value any = rewriter.create<arith::CmpIOp>(loc, arith::CmpIPredicate::slt, lo[axis], hi[axis]);
+    active = rewriter.create<arith::AndIOp>(loc, active, any);
+  }
+  return active;
+}
+
+static Value scalarLikeLoadActive(triton::LoadOp op, PatternRewriter &rewriter) {
+  Block scratch;
+  PatternRewriter local(rewriter.getContext());
+  local.setInsertionPointToEnd(&scratch);
+  Value active = scalarLikeLoadActiveImpl(op, local);
+  if (!active)
+    return {};
+  // Analysis may emit casts, interval arithmetic and cloned mask views. Do
+  // not leave these behind when a later conjunction leaf is unsupported.
+  while (!scratch.empty())
+    rewriter.moveOpBefore(&scratch.front(), op);
+  return active;
+}
+
 template <>
 template <>
 void UnstructuredMemAccessConverter<triton::LoadOp>::splatAndLoadScenario<
@@ -425,9 +553,7 @@ void UnstructuredMemAccessConverter<triton::LoadOp>::splatAndLoadScenario<
   Value mask = op.getMask();
   Value other = op.getOther();
   Value loadedValue = rewriter.create<triton::LoadOp>(
-      loc, extractedPtr, /*mask=*/nullptr, /*other=*/nullptr,
-      /*boundaryCheck=*/ArrayRef<int32_t>(),
-      /*PaddingOptionAttr=*/nullptr);
+      loc, extractedPtr, op.getCache(), op.getEvict(), op.getIsVolatile());
   loadedValue = rewriter.create<triton::SplatOp>(loc, op.getResult().getType(),
                                                  loadedValue);
   if (mask)
@@ -460,11 +586,15 @@ LogicalResult UnstructuredMemAccessConverter<MemAccOpTy>::matchAndRewrite(
     return op.emitError() << "PtrOffsetInfo should be computed\n" << ptr;
 
   auto ptrOffsetInfo = offsetMap.at(ptr);
+  bool needsVolatileIndirect = false;
+  if constexpr (std::is_same_v<MemAccOpTy, triton::LoadOp>)
+    needsVolatileIndirect = op.getIsVolatile();
 
   if (checkUnstructureAnnotated(op, rewriter))
     ptrOffsetInfo.setUnstructured(ptrOffsetInfo.getRank());
 
   if (ptrOffsetInfo.isStructured() && !routeDiscreteMaskToSimt &&
+      !needsVolatileIndirect &&
       (!ptrOffsetInfo.isScalarLike() ||
        llvm::all_of(ptrType.getShape(), [](int64_t dim) { return dim == 1; })))
     return failure();
@@ -480,19 +610,76 @@ LogicalResult UnstructuredMemAccessConverter<MemAccOpTy>::matchAndRewrite(
   });
 
   if constexpr (std::is_same_v<MemAccOpTy, triton::LoadOp>) {
-    if (ptrOffsetInfo.isScalarLike()) {
-      splatAndLoadScenario(op, ptrOffsetInfo.getRank(), rewriter);
-      return success();
+    if (ptrOffsetInfo.isScalarLike() && !op.getIsVolatile()) {
+      if (!op.getMask()) {
+        splatAndLoadScenario(op, ptrOffsetInfo.getRank(), rewriter);
+        return success();
+      }
+      if (Value active = scalarLikeLoadActive(op, rewriter)) {
+        SmallVector<OpFoldResult> zero(ptrOffsetInfo.getRank(), rewriter.getIndexAttr(0));
+        Value pointer = createExtractOp(loc, op.getPtr(), rewriter, zero);
+        Type element = cast<RankedTensorType>(op.getType()).getElementType();
+        auto branch = rewriter.create<scf::IfOp>(loc, TypeRange{element}, active, true);
+        {
+          OpBuilder::InsertionGuard guard(rewriter);
+          rewriter.setInsertionPointToStart(branch.thenBlock());
+          Value value = rewriter.create<triton::LoadOp>(loc, pointer, op.getCache(), op.getEvict(), false);
+          rewriter.create<scf::YieldOp>(loc, value);
+          rewriter.setInsertionPointToStart(branch.elseBlock());
+          Value inactive = rewriter.create<arith::ConstantOp>(loc, rewriter.getZeroAttr(element));
+          rewriter.create<scf::YieldOp>(loc, inactive);
+        }
+        Value result = rewriter.create<triton::SplatOp>(loc, op.getType(), branch.getResult(0));
+        if (op.getOther())
+          result = rewriter.create<arith::SelectOp>(loc, op.getMask(), result, op.getOther());
+        rewriter.replaceOp(op, result);
+        return success();
+      }
     }
   }
 
-  std::optional<MaskState> mstate = runMaskAnalysis(op, rewriter);
+  std::optional<MaskState> mstate;
+  if constexpr (std::is_same_v<MemAccOpTy, triton::LoadOp>) {
+    // A scalar-like mask not handled above may be arbitrary or volatile.
+    // Keep its exact lane mask rather than assuming a rectangular domain.
+    if (!ptrOffsetInfo.isScalarLike() && !needsVolatileIndirect)
+      mstate = runMaskAnalysis(op, rewriter);
+  } else {
+    mstate = runMaskAnalysis(op, rewriter);
+  }
+
+  if constexpr (std::is_same_v<MemAccOpTy, triton::LoadOp>) {
+    if (op.getMask()) {
+      // A tensor slice loads a whole retained axis without a per-lane mask.
+      // Only discard that mask if every retained axis is wholly active;
+      // otherwise keep the original mask in the scalar/indirect fallback.
+      bool fullRetainedAxes = true;
+      for (int i = 0; i < ptrOffsetInfo.getRank(); ++i) {
+        if (!ptrOffsetInfo.isStructured(i))
+          continue;
+        if (!mstate || i >= mstate->offsets.size() || i >= mstate->dims.size() ||
+            getConstantIntValue(mstate->offsets[i]) != std::optional<int64_t>(0) ||
+            getConstantIntValue(mstate->dims[i]) !=
+                std::optional<int64_t>(ptrType.getShape()[i])) {
+          fullRetainedAxes = false;
+          break;
+        }
+      }
+      if (!fullRetainedAxes)
+        ptrOffsetInfo.setUnstructured(ptrOffsetInfo.getRank());
+    }
+  }
 
   normalizeDiscreteMaskAccessForFallback(op, ptrOffsetInfo, rewriter);
 
   if (forceScalarizeMode || ptrOffsetInfo.isScalarLike() ||
+      needsVolatileIndirect ||
       fromTensorArg.at(ptr)) {
     ptrOffsetInfo.setUnstructured(ptrOffsetInfo.getRank());
+    // isStructured() treats scalarLike as structured even after the axis
+    // flags are cleared. A rejected scalar compression must retain its
+    // actual lane accesses in the ordinary masked indirect/scalar path.
+    ptrOffsetInfo.setScalarLike(false);
   }
 
   auto srcPtr = ptrOffsetInfo.getPtr();

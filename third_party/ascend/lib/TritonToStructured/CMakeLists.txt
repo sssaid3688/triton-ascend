@@ -4,6 +4,9 @@ add_triton_library(TritonToStructured
         CannonicalizerConverter.cpp
         MemOpConverter.cpp
         MaskAnalysis.cpp
+        SegmentPlan.cpp
+        SegmentLift.cpp
+        CompositeAccess.cpp
 
   DEPENDS
   TritonToStructuredConversionPassIncGen
