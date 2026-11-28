@@ -142,6 +142,19 @@ bool isKnownNonNegative(Value value, unsigned depth) {
     return isKnownNonNegative(ext.getIn(), depth - 1);
   if (value.getDefiningOp<arith::ExtUIOp>())
     return true;
+  // Quotient and remainder of a proven nonnegative scalar by a positive
+  // constant remain nonnegative. This closes proofs after block-index hoisting
+  // without treating an optimization option or a divisibility hint as a proof.
+  if (auto div = value.getDefiningOp<arith::DivSIOp>()) {
+    auto divisor = getIntAttr(div.getRhs());
+    return divisor && *divisor > 0 &&
+           isKnownNonNegative(div.getLhs(), depth - 1);
+  }
+  if (auto rem = value.getDefiningOp<arith::RemSIOp>()) {
+    auto divisor = getIntAttr(rem.getRhs());
+    return divisor && *divisor > 0 &&
+           isKnownNonNegative(rem.getLhs(), depth - 1);
+  }
   // Otherwise require nsw, except for the established program-id indexing
   // domain above. A hint on an arbitrary signed argument is not a sign proof.
   if (auto mul = value.getDefiningOp<arith::MulIOp>())
