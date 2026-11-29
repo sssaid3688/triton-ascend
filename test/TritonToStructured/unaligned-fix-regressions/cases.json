@@ -1,0 +1,159 @@
+{
+  "cases": [
+    {
+      "name": "uniform_small_tile",
+      "n": 16,
+      "step": 16,
+      "divisor": 64,
+      "expected": "uniform",
+      "path": "uniform_small_tile.mlir",
+      "sha256": "7a5fb3af8883de3784f349a3b676d970ef3b6316f258a44f6a4b420b9f54d01b"
+    },
+    {
+      "name": "uniform_large_period",
+      "n": 256,
+      "step": 256,
+      "divisor": 4096,
+      "expected": "uniform",
+      "path": "uniform_large_period.mlir",
+      "sha256": "35f0598d504ba34c9dda2eef93708df2ad6716a20d6a167cf69174f15f54757e"
+    },
+    {
+      "name": "whole_period_groups",
+      "n": 256,
+      "step": 256,
+      "divisor": 64,
+      "expected": "local_period",
+      "path": "whole_period_groups.mlir",
+      "sha256": "9a196aa64111a813717de0e109fd3e23e4ad640dfc12fbe3a24a4e3444b52de6"
+    },
+    {
+      "name": "odd_divisor_fallback",
+      "n": 16,
+      "step": 16,
+      "divisor": 65,
+      "expected": "fallback",
+      "path": "odd_divisor_fallback.mlir",
+      "sha256": "e02aec90e3da013681d4d85a1383100626b68dbbff446ab294588fa001a85dae"
+    },
+    {
+      "name": "nonzero_dynamic_phase",
+      "n": 128,
+      "step": 128,
+      "divisor": 16,
+      "phase": 1,
+      "expected": "fallback",
+      "path": "nonzero_dynamic_phase.mlir",
+      "sha256": "48df25483bf948637ebe2cc80cfcc2172feb762bf245bc64c9a4d8bc657fa7bd"
+    },
+    {
+      "name": "unproven_signed_base",
+      "n": 16,
+      "step": 16,
+      "divisor": 64,
+      "argument": true,
+      "expected": "fallback",
+      "path": "unproven_signed_base.mlir",
+      "sha256": "fab8f2f1493e8fdfd24e1efc2d4aa2bf860912e37d7d271a3efe4231c65b8323"
+    },
+    {
+      "name": "unproven_signed_hint",
+      "n": 16,
+      "step": 16,
+      "divisor": 64,
+      "argument": true,
+      "hint": true,
+      "expected": "fallback",
+      "path": "unproven_signed_hint.mlir",
+      "sha256": "34c0b4e53e2d56dbc099eb89b82c85cc325af7b355f1bba203d52325eb03e738"
+    },
+    {
+      "name": "tensor_wrap_not_excluded",
+      "n": 512,
+      "step": 256,
+      "divisor": 64,
+      "expected": "fallback",
+      "path": "tensor_wrap_not_excluded.mlir",
+      "sha256": "8abbb81fde38b4c86d90f1c5b901de52cfd5e22ea3d18c7624eb5490a6568171"
+    },
+    {
+      "name": "nonunit_stride_uniform",
+      "n": 16,
+      "step": 64,
+      "divisor": 96,
+      "stride": 2,
+      "expected": "uniform",
+      "path": "nonunit_stride_uniform.mlir",
+      "sha256": "68acfa58a5f22b00a9de31fd7ca2657f7da885408fb410f6883eff10f12141b0"
+    },
+    {
+      "name": "nonunit_stride_crosses",
+      "n": 16,
+      "step": 64,
+      "divisor": 96,
+      "stride": 3,
+      "expected": "fallback",
+      "path": "nonunit_stride_crosses.mlir",
+      "sha256": "27cbd71de44543bb8d77eeead39888c83f1ecb021ad6e5c7efaed3b7b2acdbc4"
+    },
+    {
+      "name": "nonpower_period_uniform",
+      "n": 16,
+      "step": 32,
+      "divisor": 48,
+      "expected": "uniform",
+      "path": "nonpower_period_uniform.mlir",
+      "sha256": "3b7bddd491615c230264d43c2f36059509940cd3c4af55b27e694a003ec81dd8"
+    },
+    {
+      "name": "static_phase_uniform",
+      "n": 8,
+      "step": 16,
+      "divisor": 64,
+      "static": 9,
+      "expected": "uniform",
+      "path": "static_phase_uniform.mlir",
+      "sha256": "9e27a47f6cda1921b529f1b79780b653976bca905b89d5e1308ec7a2d4fe6950"
+    },
+    {
+      "name": "static_phase_crosses",
+      "n": 16,
+      "step": 16,
+      "divisor": 64,
+      "static": 63,
+      "expected": "fallback",
+      "path": "static_phase_crosses.mlir",
+      "sha256": "bb1372120f9bd3cb5bc628fb13266cca2c0555d49aba8551bcccbdeaa296a940"
+    },
+    {
+      "name": "signed_i64_uniform",
+      "n": 16,
+      "step": 16,
+      "divisor": 64,
+      "bits": 64,
+      "expected": "uniform",
+      "path": "signed_i64_uniform.mlir",
+      "sha256": "a04ca9415794d741f426ce683ab2a19f989075bb7a0a8e5753c234798424c3a9"
+    },
+    {
+      "name": "two_broadcast_axes",
+      "n": 16,
+      "step": 16,
+      "divisor": 64,
+      "rank2": true,
+      "expected": "uniform",
+      "path": "two_broadcast_axes.mlir",
+      "sha256": "55e121b52727ce7dc971f7c7d14b29ca1b3ef2db36fd3274d478795ca51ea3b0"
+    },
+    {
+      "name": "negative_divisor",
+      "n": 16,
+      "step": 16,
+      "divisor": -7,
+      "expected": "fallback",
+      "path": "negative_divisor.mlir",
+      "sha256": "3d97e6375dec5f2692fe2aa19d3c63059614041c79e22c38c36ebd35b4fb369e"
+    }
+  ],
+  "scope": "Unexecuted native-pass regression inputs; not numerical or performance evidence"
+}

@@ -1,6 +1,7 @@
 add_triton_library(TritonToStructured
         TritonToStructuredPass.cpp
         PtrAnalysis.cpp
+        BlockIndexNormalization.cpp
         CannonicalizerConverter.cpp
         MemOpConverter.cpp
         MaskAnalysis.cpp
