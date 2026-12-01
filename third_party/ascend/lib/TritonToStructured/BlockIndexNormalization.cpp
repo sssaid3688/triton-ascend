@@ -88,6 +88,8 @@ int64_t commonDivisor(Value value, int64_t divisor, unsigned depth = 0) {
     return 1;
   if (auto n = coordinateProof::constant(value))
     return std::gcd(divisor, *n % divisor);
+  if (auto loop = coordinateProof::loopDomain(value))
+    return std::gcd(divisor, std::gcd(loop->first % divisor, loop->step));
   if (auto ext = value.getDefiningOp<arith::ExtSIOp>())
     return commonDivisor(ext.getIn(), divisor, depth + 1);
   if (auto cast = value.getDefiningOp<arith::IndexCastOp>()) {
@@ -172,6 +174,122 @@ bool feedsCommittedAccess(Value value) {
   }
   return false;
 }
+
+// Signed quotient/remainder recomposition is exact even for negative x when
+// D is positive. Match the same SSA dividend and integer type; do not look
+// through narrowing casts or confuse truncating division with floor division.
+struct RecomposeDivRem : OpRewritePattern<arith::AddIOp> {
+  using OpRewritePattern::OpRewritePattern;
+  LogicalResult matchAndRewrite(arith::AddIOp add,
+                                PatternRewriter &rewriter) const override {
+    if (feedsCommittedAccess(add.getResult())) return failure();
+    for (unsigned side = 0; side < 2; ++side) {
+      auto rem = add->getOperand(side).getDefiningOp<arith::RemSIOp>();
+      auto mul = add->getOperand(1-side).getDefiningOp<arith::MulIOp>();
+      if (!rem || !mul) continue;
+      auto divisor = coordinateProof::constant(rem.getRhs());
+      if (!divisor || *divisor <= 0) continue;
+      for (unsigned factor = 0; factor < 2; ++factor) {
+        auto div = mul->getOperand(factor).getDefiningOp<arith::DivSIOp>();
+        if (!div || div.getLhs() != rem.getLhs() ||
+            div.getType() != add.getType() || rem.getType() != add.getType()) continue;
+        if (coordinateProof::constant(div.getRhs()) != divisor ||
+            coordinateProof::constant(mul->getOperand(1-factor)) != divisor) continue;
+        rewriter.replaceOp(add, div.getLhs());
+        return success();
+      }
+    }
+    return failure();
+  }
+};
+
+// Triton commonly forms broadcast(row*D + phase) + broadcast(column), rather
+// than a direct D*row + column node. Retain the shape wrappers while gathering
+// nonnegative additive terms. The whole original expression has already been
+// proved nonoverflowing, so every positive partial sum is representable too.
+struct MultipleTerm {
+  Value value;
+  SmallVector<Operation *> wrappers;
+};
+bool collectMultipleTerms(Value value, int64_t divisor,
+    SmallVector<Operation *> wrappers, SmallVectorImpl<MultipleTerm> &high,
+    SmallVectorImpl<MultipleTerm> &low, unsigned &budget) {
+  if (!budget--) return false;
+  auto range=coordinateProof::checkedRange(value);
+  if (!range || range->first<0) return false;
+  auto *op=value.getDefiningOp();
+  if (isa_and_nonnull<triton::ExpandDimsOp,triton::BroadcastOp>(op)) {
+    wrappers.push_back(op);
+    return collectMultipleTerms(op->getOperand(0),divisor,wrappers,high,low,budget);
+  }
+  if (auto add=dyn_cast_or_null<arith::AddIOp>(op))
+    return collectMultipleTerms(add.getLhs(),divisor,wrappers,high,low,budget) &&
+           collectMultipleTerms(add.getRhs(),divisor,wrappers,high,low,budget);
+  if (auto mul=dyn_cast_or_null<arith::MulIOp>(op))
+    for (unsigned side=0;side<2;++side)
+      if (coordinateProof::constant(mul->getOperand(side))==divisor) {
+        Value factor=mul->getOperand(1-side);
+        auto bounds=coordinateProof::checkedRange(factor);
+        if (!bounds || bounds->first<0) return false;
+        high.push_back({factor,wrappers});return true;
+      }
+  low.push_back({value,wrappers});return true;
+}
+Value materializeTerms(ArrayRef<MultipleTerm> terms, PatternRewriter &rewriter,
+                       Location loc) {
+  Value sum;
+  for (auto &term:terms) {
+    Value value=term.value;
+    for (auto *wrapper:llvm::reverse(term.wrappers)) {
+      if (auto expand=dyn_cast<triton::ExpandDimsOp>(wrapper))
+        value=rewriter.create<triton::ExpandDimsOp>(loc,value,expand.getAxis());
+      else value=rewriter.create<triton::BroadcastOp>(loc,wrapper->getResult(0).getType(),value);
+    }
+    sum=sum?rewriter.create<arith::AddIOp>(loc,sum,value):value;
+  }
+  return sum;
+}
+
+// Keep independent axes independent: (D*row + col) / D is row + col/D.
+// Only checked, nonnegative expressions can distribute signed division. Shape
+// wrappers are moved outside div/rem so the existing one-axis phase proof can
+// see the scalar origin and lane interval of col, including a loop IV origin.
+template <typename Op> struct NormalizeRectangularCoordinate : OpRewritePattern<Op> {
+  using OpRewritePattern<Op>::OpRewritePattern;
+  LogicalResult matchAndRewrite(Op op, PatternRewriter &rewriter) const override {
+    auto type = dyn_cast<RankedTensorType>(op.getType());
+    auto d = coordinateProof::constant(op.getRhs());
+    if (!type || !d || *d <= 0 || feedsCommittedAccess(op.getResult())) return failure();
+    auto *producer = op.getLhs().getDefiningOp();
+    if (isa_and_nonnull<triton::ExpandDimsOp, triton::BroadcastOp>(producer)) {
+      Value input = producer->getOperand(0);
+      auto inputType = dyn_cast<RankedTensorType>(input.getType());
+      if (!inputType) return failure();
+      auto c = rewriter.create<arith::ConstantOp>(op.getLoc(), inputType,
+          DenseElementsAttr::get(inputType, rewriter.getIntegerAttr(inputType.getElementType(), *d)));
+      Value inner = rewriter.create<Op>(op.getLoc(), input, c);
+      if (auto expand = dyn_cast<triton::ExpandDimsOp>(producer))
+        rewriter.replaceOpWithNewOp<triton::ExpandDimsOp>(op, inner, expand.getAxis());
+      else rewriter.replaceOpWithNewOp<triton::BroadcastOp>(op, type, inner);
+      return success();
+    }
+    auto range = coordinateProof::checkedRange(op.getLhs());
+    if (!range || range->first<0) return failure();
+    SmallVector<MultipleTerm> high,low;unsigned budget=64;
+    if (!collectMultipleTerms(op.getLhs(),*d,{},high,low,budget) || high.empty()) return failure();
+    Value remainder;
+    if (low.empty()) remainder=rewriter.create<arith::ConstantOp>(op.getLoc(),
+        DenseElementsAttr::get(type,rewriter.getIntegerAttr(type.getElementType(),0)));
+    else remainder=rewriter.create<Op>(op.getLoc(),materializeTerms(low,rewriter,op.getLoc()),op.getRhs());
+    if constexpr (std::is_same_v<Op,arith::RemSIOp>) rewriter.replaceOp(op,remainder);
+    else {
+      Value quotient=materializeTerms(high,rewriter,op.getLoc());
+      if (low.empty()) rewriter.replaceOp(op,quotient);
+      else rewriter.replaceOpWithNewOp<arith::AddIOp>(op,quotient,remainder);
+    }
+    return success();
+  }
+};
 
 template <typename Op> struct NormalizeBlockIndex : OpRewritePattern<Op> {
   using OpRewritePattern<Op>::OpRewritePattern;
@@ -273,6 +391,9 @@ template <typename Op> struct NormalizeBlockIndex : OpRewritePattern<Op> {
 } // namespace
 
 void populateBlockIndexNormalizationPatterns(RewritePatternSet &patterns) {
+  patterns.add<RecomposeDivRem>(patterns.getContext(), PatternBenefit(3));
+  patterns.add<NormalizeRectangularCoordinate<arith::DivSIOp>,
+               NormalizeRectangularCoordinate<arith::RemSIOp>>(patterns.getContext(), PatternBenefit(2));
   patterns.add<NormalizeBlockIndex<arith::DivSIOp>,
                NormalizeBlockIndex<arith::RemSIOp>>(patterns.getContext());
 }

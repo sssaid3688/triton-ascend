@@ -3,12 +3,14 @@
 // original shape. No speculative operations enter the caller on failure.
 #include "TritonToStructured/SegmentLift.h"
 #include "TritonToStructured/SegmentPlan.h"
+#include "CoordinateProof.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/IR/IRMapping.h"
 #include "llvm/ADT/DenseMap.h"
 #include <optional>
 #include <type_traits>
+#include <set>
 
 using namespace mlir;
 namespace TritonToStructured {
@@ -20,6 +22,425 @@ bool projectableElementwise(Operation *op) {
              arith::CmpIOp, arith::AndIOp, arith::ExtSIOp,
              arith::IndexCastOp, arith::AddFOp, arith::SubFOp,
              arith::MulFOp, arith::ExtFOp, arith::TruncFOp>(op);
+}
+
+// A static affine coordinate along one named origin axis. Equal extents never
+// imply equal axes: expand_dims and transpose carry the axis identity.
+struct AxisAffine { int64_t start, step; };
+Value affineAxis(PatternRewriter &b, Location loc, Type integer, int64_t length,
+                 AxisAffine form) {
+  auto type=RankedTensorType::get({length},integer);
+  auto constant=[&](int64_t n)->Value {return b.create<arith::ConstantOp>(loc,
+      DenseElementsAttr::get(type,b.getIntegerAttr(integer,n)));};
+  if (!form.step) return constant(form.start);
+  Value value=b.create<triton::MakeRangeOp>(loc,RankedTensorType::get({length},b.getI32Type()),0,length);
+  if (integer.isInteger(64)) value=b.create<arith::ExtSIOp>(loc,type,value);
+  if (form.step!=1) value=b.create<arith::MulIOp>(loc,value,constant(form.step));
+  if (form.start) value=b.create<arith::AddIOp>(loc,value,constant(form.start));
+  return value;
+}
+Value broadcastAxis(Value value, int axis, ArrayRef<int64_t> shape,
+                    PatternRewriter &b, Location loc) {
+  for (int i=0;i<(int)shape.size();++i)
+    if (i!=axis) value=b.create<triton::ExpandDimsOp>(loc,value,i);
+  auto type=RankedTensorType::get(shape,cast<RankedTensorType>(value.getType()).getElementType());
+  if (type!=value.getType()) value=b.create<triton::BroadcastOp>(loc,type,value);
+  return value;
+}
+std::optional<AxisAffine> axisAffine(Value value, int axis, unsigned depth = 0) {
+  if (!value || depth > 32) return {};
+  if (auto n = coordinateProof::constant(value)) return AxisAffine{*n, 0};
+  auto type = dyn_cast<RankedTensorType>(value.getType());
+  if (!type) return {};
+  if (auto range = value.getDefiningOp<triton::MakeRangeOp>()) {
+    if (axis != 0) return {};
+    return AxisAffine{range.getStart(), 1};
+  }
+  auto *op = value.getDefiningOp();
+  if (auto expand = dyn_cast_or_null<triton::ExpandDimsOp>(op))
+    return axisAffine(expand.getSrc(), axis == expand.getAxis() ? -1 :
+                      axis - (axis > expand.getAxis()), depth+1);
+  if (auto broadcast = dyn_cast_or_null<triton::BroadcastOp>(op)) {
+    auto input = cast<RankedTensorType>(broadcast.getSrc().getType());
+    return axisAffine(broadcast.getSrc(), axis < 0 || input.getDimSize(axis)==1 ? -1 : axis, depth+1);
+  }
+  if (auto trans = dyn_cast_or_null<triton::TransOp>(op))
+    return axisAffine(trans.getSrc(), axis < 0 ? -1 : trans.getOrder()[axis], depth+1);
+  if (isa_and_nonnull<arith::ExtSIOp, arith::IndexCastOp>(op)) {
+    if (!coordinateProof::checkedRange(value)) return {};
+    return axisAffine(op->getOperand(0), axis, depth+1);
+  }
+  if (!isa_and_nonnull<arith::AddIOp, arith::SubIOp, arith::MulIOp>(op)) return {};
+  auto a=axisAffine(op->getOperand(0),axis,depth+1), b=axisAffine(op->getOperand(1),axis,depth+1);
+  if (!a || !b || !coordinateProof::checkedRange(value)) return {};
+  __int128 start, step;
+  if (isa<arith::AddIOp, arith::SubIOp>(op)) {
+    int sign=isa<arith::AddIOp>(op)?1:-1;
+    start=(__int128)a->start+sign*(__int128)b->start;
+    step=(__int128)a->step+sign*(__int128)b->step;
+  } else {
+    if (a->step && b->step) return {};
+    start=(__int128)a->start*b->start;
+    step=(__int128)a->step*b->start+(__int128)b->step*a->start;
+  }
+  if (start<INT64_MIN || start>INT64_MAX || step<INT64_MIN || step>INT64_MAX) return {};
+  return AxisAffine{(int64_t)start,(int64_t)step};
+}
+
+struct RectangleCuts {
+  SmallVector<std::set<int64_t>> cuts;
+  unsigned visits=0;
+  bool hasPartialPeriod=false;
+  explicit RectangleCuts(ArrayRef<int64_t> shape) {
+    for (auto extent:shape) cuts.push_back({0,extent});
+  }
+  bool collect(Value value, SmallVector<int> axes) {
+    if (!value || ++visits>512) return false;
+    auto type=dyn_cast<RankedTensorType>(value.getType());
+    if (!type) return true;
+    auto *op=value.getDefiningOp();
+    if (!op) return true;
+    if (isa<arith::DivSIOp,arith::RemSIOp>(op)) {
+      auto d=coordinateProof::constant(op->getOperand(1));
+      if (!d || *d<=0) return false;
+      for (int axis=0;axis<type.getRank();++axis) {
+        auto form=axisAffine(op->getOperand(0),axis);
+        if (!form || form->start<0 || form->step<=0) continue;
+        int64_t extent=type.getDimSize(axis);
+        __int128 last=(__int128)form->start+(__int128)form->step*(extent-1);
+        if (last>INT64_MAX) return false;
+        int64_t firstPeriod=form->start / *d, lastPeriod=(int64_t)last / *d;
+        int64_t period=*d/std::gcd(*d,form->step);
+        if (lastPeriod>firstPeriod &&
+            (form->start % *d != 0 || extent % period != 0))
+          hasPartialPeriod=true;
+        if (lastPeriod-firstPeriod>8) return false;
+        for (int64_t q=firstPeriod+1;q<=lastPeriod;++q) {
+          __int128 delta=(__int128)q * *d-form->start;
+          int64_t at=(int64_t)((delta+form->step-1)/form->step);
+          if (at>0 && at<extent) cuts[axes[axis]].insert(at);
+        }
+        break;
+      }
+    }
+    if (auto expand=dyn_cast<triton::ExpandDimsOp>(op)) {
+      axes.erase(axes.begin()+expand.getAxis());return collect(expand.getSrc(),axes);
+    }
+    if (auto trans=dyn_cast<triton::TransOp>(op)) {
+      SmallVector<int> input(axes.size());
+      for (unsigned i=0;i<axes.size();++i) input[trans.getOrder()[i]]=axes[i];
+      return collect(trans.getSrc(),input);
+    }
+    if (isa<triton::SplatOp,triton::MakeRangeOp,arith::ConstantOp>(op)) return true;
+    if (!isa<triton::BroadcastOp>(op) && !projectableElementwise(op)) return false;
+    for (Value operand:op->getOperands()) if (!collect(operand,axes)) return false;
+    return true;
+  }
+};
+
+// Clone only the coordinate graph for one rectangle. Data/other tensors use
+// extract_slice instead, so a producer or computation is never duplicated.
+struct RectangleClone {
+  ArrayRef<int64_t> original, offsets, sizes;
+  PatternRewriter &b;
+  llvm::DenseMap<std::pair<Value,unsigned>,Value> cache;
+  unsigned visits=0;
+  RectangleClone(ArrayRef<int64_t> original, ArrayRef<int64_t> offsets,
+                 ArrayRef<int64_t> sizes, PatternRewriter &b)
+      : original(original), offsets(offsets), sizes(sizes), b(b) {}
+  Value clone(Value value, SmallVector<int> axes) {
+    if (!value || ++visits>1024) return {};
+    auto type=dyn_cast<RankedTensorType>(value.getType());
+    if (!type) return value;
+    if (!type.hasStaticShape() || type.getEncoding() || type.getRank()!=(int)axes.size()) return {};
+    unsigned key=1;for (auto axis:axes) key=key*4+axis;
+    if (auto it=cache.find({value,key});it!=cache.end()) return it->second;
+    SmallVector<int64_t> shape(type.getShape());
+    for (unsigned i=0;i<axes.size();++i) {
+      if (shape[i]==1) continue;
+      if (shape[i]!=original[axes[i]]) return {};
+      shape[i]=sizes[axes[i]];
+    }
+    auto target=RankedTensorType::get(shape,type.getElementType());
+    auto *op=value.getDefiningOp();if (!op) return {};
+    Value result;
+    if (auto range=dyn_cast<triton::MakeRangeOp>(op)) {
+      int64_t start=range.getStart()+offsets[axes[0]];
+      result=b.create<triton::MakeRangeOp>(op->getLoc(),target,start,start+shape[0]);
+    } else if (auto c=dyn_cast<arith::ConstantOp>(op)) {
+      auto dense=dyn_cast<DenseElementsAttr>(c.getValue());
+      if (!dense || !dense.isSplat()) return {};
+      result=b.create<arith::ConstantOp>(op->getLoc(),DenseElementsAttr::get(target,dense.getSplatValue<Attribute>()));
+    } else {
+      SmallVector<int> inputAxes=axes;
+      if (auto expand=dyn_cast<triton::ExpandDimsOp>(op)) inputAxes.erase(inputAxes.begin()+expand.getAxis());
+      else if (auto trans=dyn_cast<triton::TransOp>(op))
+        for (unsigned i=0;i<axes.size();++i) inputAxes[trans.getOrder()[i]]=axes[i];
+      else if (!isa<triton::SplatOp,triton::BroadcastOp>(op) && !projectableElementwise(op)) return {};
+      IRMapping mapping;
+      for (Value operand:op->getOperands()) {
+        Value mapped=clone(operand,inputAxes);if (!mapped) return {};
+        mapping.map(operand,mapped);
+      }
+      Operation *copy=b.clone(*op,mapping);copy->getResult(0).setType(target);
+      for (auto name:{"tt.divisibility","tt.contiguity","tt.constancy"}) copy->removeAttr(name);
+      result=copy->getResult(0);
+      if (isa<arith::DivSIOp,arith::RemSIOp>(copy)) {
+        auto d=coordinateProof::constant(copy->getOperand(1));
+        auto span=coordinateProof::checkedRange(copy->getOperand(0));
+        if (d && *d>0 && span && span->first>=0 && span->first / *d==span->second / *d) {
+          int64_t q=span->first / *d;
+          Value constant=b.create<arith::ConstantOp>(op->getLoc(),DenseElementsAttr::get(target,
+            b.getIntegerAttr(type.getElementType(),isa<arith::DivSIOp>(copy)?q:q*(*d))));
+          if (isa<arith::DivSIOp>(copy)) result=constant;
+          else result=b.create<arith::SubIOp>(op->getLoc(),copy->getOperand(0),constant);
+          b.eraseOp(copy);
+        }
+      } else if (auto cmp=dyn_cast<arith::CmpIOp>(copy)) {
+        auto a=coordinateProof::checkedRange(cmp.getLhs());
+        auto c=coordinateProof::checkedRange(cmp.getRhs());
+        std::optional<bool> truth;
+        if (a && c) switch (cmp.getPredicate()) {
+          case arith::CmpIPredicate::slt:
+            if(a->second<c->first) truth=true;else if(a->first>=c->second) truth=false;break;
+          case arith::CmpIPredicate::sle:
+            if(a->second<=c->first) truth=true;else if(a->first>c->second) truth=false;break;
+          case arith::CmpIPredicate::sgt:
+            if(a->first>c->second) truth=true;else if(a->second<=c->first) truth=false;break;
+          case arith::CmpIPredicate::sge:
+            if(a->first>=c->second) truth=true;else if(a->second<c->first) truth=false;break;
+          default:break;
+        }
+        if (truth) result=b.create<arith::ConstantOp>(op->getLoc(),
+            DenseElementsAttr::get(target,b.getBoolAttr(*truth)));
+        else {
+          auto integer=cast<RankedTensorType>(cmp.getLhs().getType()).getElementType();
+          if (integer.isInteger(32) || integer.isInteger(64))
+            for (int axis=0;axis<target.getRank();++axis) {
+              auto lhs=axisAffine(cmp.getLhs(),axis),rhs=axisAffine(cmp.getRhs(),axis);
+              if (!lhs || !rhs) continue;
+              Value av=affineAxis(b,op->getLoc(),integer,shape[axis],*lhs);
+              Value bv=affineAxis(b,op->getLoc(),integer,shape[axis],*rhs);
+              Value comparison=b.create<arith::CmpIOp>(op->getLoc(),cmp.getPredicate(),av,bv);
+              result=broadcastAxis(comparison,axis,shape,b,op->getLoc());break;
+            }
+        }
+        if (result!=copy->getResult(0)) b.eraseOp(copy);
+      } else if (auto andOp=dyn_cast<arith::AndIOp>(copy); andOp && target.getElementType().isInteger(1)) {
+        auto a=coordinateProof::constant(andOp.getLhs()),c=coordinateProof::constant(andOp.getRhs());
+        if ((a && !*a) || (c && !*c)) result=b.create<arith::ConstantOp>(op->getLoc(),DenseElementsAttr::get(target,b.getBoolAttr(false)));
+        else if(a) result=andOp.getRhs();else if(c) result=andOp.getLhs();
+        if (result!=copy->getResult(0)) b.eraseOp(copy);
+      }
+    }
+    cache[{value,key}]=result;return result;
+  }
+};
+
+bool retainsTensorPeriod(Value value, unsigned &visits) {
+  if (!value || ++visits>512) return true;
+  if (!isa<RankedTensorType>(value.getType())) return false;
+  auto *op=value.getDefiningOp();if (!op) return false;
+  if (isa<arith::DivSIOp,arith::RemSIOp>(op)) return true;
+  for (Value operand:op->getOperands()) if (retainsTensorPeriod(operand,visits)) return true;
+  return false;
+}
+
+// A static rectangular address, used only to prove that splitting a store does
+// not impose an order on colliding lanes. No address enumeration is emitted.
+struct RectangleAddress {
+  Value base;
+  int64_t offset=0;
+  SmallVector<int64_t> strides;
+  explicit RectangleAddress(unsigned rank) : strides(rank,0) {}
+};
+std::optional<RectangleAddress> rectangleAddress(Value value,
+    SmallVector<int> axes, unsigned rank, unsigned depth=0) {
+  if (!value || depth>32) return {};
+  RectangleAddress result(rank);
+  if (auto c=coordinateProof::constant(value)) {result.offset=*c;return result;}
+  if (isa<triton::PointerType>(value.getType())) {result.base=value;return result;}
+  auto type=dyn_cast<RankedTensorType>(value.getType());
+  if (!type || type.getRank()!=(int)axes.size()) return {};
+  auto *op=value.getDefiningOp();if (!op) return {};
+  if (auto range=dyn_cast<triton::MakeRangeOp>(op)) {
+    result.offset=range.getStart();result.strides[axes[0]]=1;return result;
+  }
+  if (auto expand=dyn_cast<triton::ExpandDimsOp>(op)) {
+    axes.erase(axes.begin()+expand.getAxis());
+    return rectangleAddress(expand.getSrc(),axes,rank,depth+1);
+  }
+  if (auto trans=dyn_cast<triton::TransOp>(op)) {
+    auto inputAxes=axes;
+    for (unsigned i=0;i<axes.size();++i) inputAxes[trans.getOrder()[i]]=axes[i];
+    return rectangleAddress(trans.getSrc(),inputAxes,rank,depth+1);
+  }
+  if (isa<triton::SplatOp,triton::BroadcastOp,arith::ExtSIOp,arith::IndexCastOp>(op)) {
+    if (isa<arith::ExtSIOp,arith::IndexCastOp>(op) && !coordinateProof::checkedRange(value)) return {};
+    return rectangleAddress(op->getOperand(0),axes,rank,depth+1);
+  }
+  if (!isa<triton::AddPtrOp,arith::AddIOp,arith::SubIOp,arith::MulIOp>(op)) return {};
+  if (!isa<triton::AddPtrOp>(op) && !coordinateProof::checkedRange(value)) return {};
+  auto a=rectangleAddress(op->getOperand(0),axes,rank,depth+1);
+  auto b=rectangleAddress(op->getOperand(1),axes,rank,depth+1);
+  if (!a || !b || (a->base && b->base)) return {};
+  int64_t left=1,right=isa<arith::SubIOp>(op)?-1:1;
+  if (isa<arith::MulIOp>(op)) {
+    if (a->base || b->base) return {};
+    auto ac=coordinateProof::constant(op->getOperand(0));
+    auto bc=coordinateProof::constant(op->getOperand(1));
+    if (!ac && !bc) return {};
+    if (ac) {left=0;right=*ac;}
+    else {left=*bc;right=0;}
+  }
+  result.base=a->base?a->base:b->base;
+  auto assign=[](int64_t &to,__int128 n) {
+    if (n<INT64_MIN || n>INT64_MAX) return false;
+    to=(int64_t)n;return true;
+  };
+  if (!assign(result.offset,(__int128)left*a->offset+(__int128)right*b->offset)) return {};
+  for (unsigned i=0;i<rank;++i)
+    if (!assign(result.strides[i],(__int128)left*a->strides[i]+(__int128)right*b->strides[i])) return {};
+  return result;
+}
+
+// Put each static leaf in the same mixed-radix coordinate system. If every
+// digit interval stays within its radix, unequal rectangles are disjoint iff
+// at least one digit interval is disjoint. This covers wrapped columns while
+// preserving arbitrarily many rows, without visiting every lane.
+bool disjointStoreRectangles(ArrayRef<RectangleAddress> addresses,
+                             ArrayRef<SmallVector<int64_t>> shapes) {
+  if (addresses.empty()) return false;
+  auto &first=addresses.front();unsigned rank=first.strides.size();
+  SmallVector<unsigned> order;
+  for (unsigned axis=0;axis<rank;++axis) {
+    if (first.strides[axis]<=0) {
+      for (auto &shape:shapes) if (shape[axis]>1) return false;
+      continue;
+    }
+    order.push_back(axis);
+  }
+  llvm::sort(order,[&](unsigned a,unsigned b){return first.strides[a]<first.strides[b];});
+  for (unsigned i=1;i<order.size();++i)
+    if (first.strides[order[i]]%first.strides[order[i-1]] ||
+        first.strides[order[i]]==first.strides[order[i-1]]) return false;
+  using Interval=std::pair<int64_t,int64_t>;
+  SmallVector<SmallVector<Interval>> regions;
+  for (auto [leaf,a]:llvm::enumerate(addresses)) {
+    if (!a.base || a.base!=first.base || a.offset<0 || a.strides!=first.strides) return false;
+    SmallVector<Interval> region;
+    if (order.empty()) region.push_back({a.offset,a.offset});
+    else {
+      int64_t unit=first.strides[order[0]];
+      if (a.offset%unit!=first.offset%unit) return false;
+      for (unsigned i=0;i<order.size();++i) {
+        auto axis=order[i];int64_t start=a.offset/a.strides[axis];
+        int64_t radix=i+1<order.size()?a.strides[order[i+1]]/a.strides[axis]:INT64_MAX;
+        if (i+1<order.size()) start%=radix;
+        __int128 end=(__int128)start+shapes[leaf][axis]-1;
+        if (end>=radix) return false;
+        region.push_back({start,(int64_t)end});
+      }
+    }
+    for (auto &prior:regions) {
+      bool disjoint=false;
+      for (unsigned i=0;i<region.size();++i)
+        disjoint |= region[i].second<prior[i].first || prior[i].second<region[i].first;
+      if (!disjoint) return false;
+    }
+    regions.push_back(region);
+  }
+  return true;
+}
+
+Value materializeRectangleAddress(const RectangleAddress &address,
+    ArrayRef<int64_t> shape, PatternRewriter &b, Location loc) {
+  Value base=address.base;
+  if (address.offset) {
+    Value offset=b.create<arith::ConstantOp>(loc,b.getI64IntegerAttr(address.offset));
+    base=b.create<triton::AddPtrOp>(loc,base.getType(),base,offset);
+  }
+  Value pointer=b.create<triton::SplatOp>(loc,RankedTensorType::get(shape,base.getType()),base);
+  for (unsigned axis=0;axis<shape.size();++axis) {
+    if (!address.strides[axis] || shape[axis]==1) continue;
+    Value coordinate=affineAxis(b,loc,b.getI64Type(),shape[axis],{0,address.strides[axis]});
+    coordinate=broadcastAxis(coordinate,axis,shape,b,loc);
+    pointer=b.create<triton::AddPtrOp>(loc,pointer.getType(),pointer,coordinate);
+  }
+  return pointer;
+}
+
+template<typename Op>
+LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
+  constexpr bool isLoad=std::is_same_v<Op,triton::LoadOp>;
+  auto ptrType=dyn_cast<RankedTensorType>(op.getPtr().getType());
+  if (!ptrType) return failure();
+  auto type=RankedTensorType::get(ptrType.getShape(),
+      cast<triton::PointerType>(ptrType.getElementType()).getPointeeType(),ptrType.getEncoding());
+  if (!type || !type.hasStaticShape() || type.getEncoding() || type.getRank()<2 || type.getRank()>3 ||
+      op->hasAttr("tts.segmented")) return failure();
+  if constexpr(isLoad) {if (op.getIsVolatile()) return failure();}
+  SmallVector<int> axes;for (int i=0;i<type.getRank();++i) axes.push_back(i);
+  RectangleCuts plan(type.getShape());
+  if (!plan.collect(op.getPtr(),axes) || (op.getMask() && !plan.collect(op.getMask(),axes))) return failure();
+  unsigned leaves=1;for (auto &cuts:plan.cuts) leaves*=cuts.size()-1;
+  if (!plan.hasPartialPeriod || leaves<=1 || leaves>8) return failure();
+  Block scratch;PatternRewriter b(rewriter.getContext());b.setInsertionPointToEnd(&scratch);
+  Value result;
+  if constexpr(isLoad) result=b.create<tensor::EmptyOp>(op.getLoc(),type.getShape(),type.getElementType());
+  SmallVector<RectangleAddress> addresses;
+  SmallVector<SmallVector<int64_t>> leafShapes;
+  SmallVector<SmallVector<int64_t>> cuts;
+  for (auto &axis:plan.cuts) cuts.emplace_back(axis.begin(),axis.end());
+  for (unsigned leaf=0;leaf<leaves;++leaf) {
+    SmallVector<int64_t> starts,sizes;unsigned cursor=leaf;
+    for (auto &axis:cuts) {
+      unsigned i=cursor%(axis.size()-1);cursor/=axis.size()-1;
+      starts.push_back(axis[i]);sizes.push_back(axis[i+1]-axis[i]);
+    }
+    RectangleClone clone{type.getShape(),starts,sizes,b};
+    Value ptr=clone.clone(op.getPtr(),axes), mask;
+    if (!ptr) return failure();
+    if (op.getMask()) {mask=clone.clone(op.getMask(),axes);if (!mask) return failure();}
+    auto address=rectangleAddress(ptr,axes,type.getRank());
+    if (address && address->base)
+      ptr=materializeRectangleAddress(*address,sizes,b,op.getLoc());
+    unsigned visits=0;
+    if (retainsTensorPeriod(ptr,visits)) return failure();
+    visits=0;if (mask && retainsTensorPeriod(mask,visits)) return failure();
+    SmallVector<OpFoldResult> offsetsOFR,sizesOFR,stridesOFR;
+    for (int i=0;i<type.getRank();++i) {
+      offsetsOFR.push_back(b.getIndexAttr(starts[i]));sizesOFR.push_back(b.getIndexAttr(sizes[i]));
+      stridesOFR.push_back(b.getIndexAttr(1));
+    }
+    if constexpr(isLoad) {
+      Value other;
+      if (op.getOther()) other=b.create<tensor::ExtractSliceOp>(op.getLoc(),
+        RankedTensorType::get(sizes,type.getElementType()),op.getOther(),offsetsOFR,sizesOFR,stridesOFR);
+      Value loaded;
+      auto valid=mask?coordinateProof::constant(mask):std::optional<int64_t>();
+      if (valid && !*valid) loaded=other?other:b.create<tensor::EmptyOp>(op.getLoc(),sizes,type.getElementType());
+      else {
+        auto load=b.create<triton::LoadOp>(op.getLoc(),ptr,mask,other,op.getCache(),op.getEvict(),op.getIsVolatile());
+        load->setAttr("tts.segmented",b.getUnitAttr());loaded=load.getResult();
+      }
+      result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
+    } else {
+      auto valid=mask?coordinateProof::constant(mask):std::optional<int64_t>();
+      if (valid && !*valid) continue;
+      if (!address) return failure();
+      addresses.push_back(*address);leafShapes.push_back(sizes);
+      Value value=b.create<tensor::ExtractSliceOp>(op.getLoc(),
+        RankedTensorType::get(sizes,type.getElementType()),op.getValue(),offsetsOFR,sizesOFR,stridesOFR);
+      auto store=b.create<triton::StoreOp>(op.getLoc(),ptr,value,mask,op.getBoundaryCheck(),op.getCache(),op.getEvict());
+      store->setAttr("tts.segmented",b.getUnitAttr());
+    }
+  }
+  if constexpr(!isLoad) if (!addresses.empty() && !disjointStoreRectangles(addresses,leafShapes)) return failure();
+  while (!scratch.empty()) rewriter.moveOpBefore(&scratch.front(),op);
+  if constexpr(isLoad) rewriter.replaceOp(op,result);
+  else rewriter.eraseOp(op);
+  return success();
 }
 
 // -1 denotes a value constant along every axis. Other values denote the sole
@@ -378,12 +799,16 @@ LogicalResult liftSmallOuterLoad(triton::LoadOp op, PatternRewriter &rewriter,
 } // namespace
 LogicalResult tryRewriteSegmentedBroadcastLoad(
     triton::LoadOp op, PatternRewriter &rewriter, bool optimizeDynamicOffset) {
+  if (optimizeDynamicOffset && succeeded(splitRectangle(op, rewriter)))
+    return success();
   if (succeeded(lift(op, rewriter, optimizeDynamicOffset)))
     return success();
   return liftSmallOuterLoad(op, rewriter, optimizeDynamicOffset);
 }
 LogicalResult tryRewriteSegmentedBroadcastStore(
     triton::StoreOp op, PatternRewriter &rewriter, bool optimizeDynamicOffset) {
+  if (optimizeDynamicOffset && succeeded(splitRectangle(op, rewriter)))
+    return success();
   return lift(op, rewriter, optimizeDynamicOffset);
 }
 } // namespace TritonToStructured

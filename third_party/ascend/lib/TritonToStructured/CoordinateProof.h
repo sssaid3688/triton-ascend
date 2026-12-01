@@ -5,11 +5,13 @@
 #ifndef TRITON_TO_STRUCTURED_COORDINATE_PROOF_H
 #define TRITON_TO_STRUCTURED_COORDINATE_PROOF_H
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/Matchers.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 #include <algorithm>
 #include <functional>
 #include <optional>
+#include <numeric>
 namespace TritonToStructured {
 namespace coordinateProof {
 using namespace mlir;
@@ -41,6 +43,70 @@ inline bool merge(SmallVectorImpl<Guard> &guards, Guard guard) {
   }
   guards.push_back(guard); return guard.lo <= guard.hi;
 }
+// Exact finite induction domain. Reject loops whose final increment can wrap;
+// an iteration argument is never mistaken for the induction variable.
+struct LoopDomain { int64_t first, last, step; };
+inline std::optional<LoopDomain> loopDomain(Value value) {
+  auto arg = dyn_cast<BlockArgument>(value);
+  if (!arg) return {};
+  auto loop = dyn_cast_or_null<scf::ForOp>(arg.getOwner()->getParentOp());
+  if (!loop || loop.getInductionVar() != value) return {};
+  auto lo = constant(loop.getLowerBound()), hi = constant(loop.getUpperBound());
+  auto step = constant(loop.getStep());
+  auto width = limits(value.getType());
+  if (!lo || !hi || !step || !width || *step <= 0 || *lo >= *hi) return {};
+  __int128 last = (__int128)*lo + (((__int128)*hi - *lo - 1) / *step) * *step;
+  if (last + *step > width->second || *lo < width->first) return {};
+  return LoopDomain{*lo, (int64_t)last, *step};
+}
+
+// Range proof for the original expression, at each original integer width.
+// A failed proof never authorizes reassociation of wrapping tensor arithmetic.
+inline std::optional<std::pair<int64_t, int64_t>>
+checkedRange(Value value, unsigned depth = 0) {
+  if (!value || depth > 24) return {};
+  auto width = limits(value.getType());
+  if (!width) return {};
+  auto bounded = [&](const __int128 lo, const __int128 hi)
+      -> std::optional<std::pair<int64_t, int64_t>> {
+    if (lo < width->first || hi > width->second || lo > hi) return {};
+    return std::pair<int64_t, int64_t>{(int64_t)lo, (int64_t)hi};
+  };
+  if (auto n = constant(value)) return bounded(*n, *n);
+  if (auto loop = loopDomain(value)) return bounded(loop->first, loop->last);
+  if (auto range = value.getDefiningOp<triton::MakeRangeOp>())
+    return bounded(range.getStart(), (__int128)range.getEnd() - 1);
+  if (value.getDefiningOp<triton::GetProgramIdOp>())
+    return bounded(0, width->second);
+  auto *op = value.getDefiningOp();
+  if (isa_and_nonnull<triton::SplatOp, triton::ExpandDimsOp,
+                     triton::BroadcastOp, arith::ExtSIOp,
+                     arith::IndexCastOp, arith::TruncIOp>(op)) {
+    auto in = checkedRange(op->getOperand(0), depth + 1);
+    if (in) return bounded(in->first, in->second);
+    return {};
+  }
+  if (!isa_and_nonnull<arith::AddIOp, arith::SubIOp, arith::MulIOp,
+                      arith::DivSIOp, arith::RemSIOp>(op)) return {};
+  auto a = checkedRange(op->getOperand(0), depth + 1);
+  auto b = checkedRange(op->getOperand(1), depth + 1);
+  if (!a || !b) return {};
+  if (isa<arith::AddIOp>(op))
+    return bounded((__int128)a->first + b->first, (__int128)a->second + b->second);
+  if (isa<arith::SubIOp>(op))
+    return bounded((__int128)a->first - b->second, (__int128)a->second - b->first);
+  if (isa<arith::MulIOp>(op)) {
+    __int128 products[] = {(__int128)a->first*b->first, (__int128)a->first*b->second,
+                           (__int128)a->second*b->first, (__int128)a->second*b->second};
+    auto mm = std::minmax_element(std::begin(products), std::end(products));
+    return bounded(*mm.first, *mm.second);
+  }
+  if (b->first != b->second || b->first <= 0) return {};
+  int64_t d = b->first;
+  if (isa<arith::DivSIOp>(op)) return bounded(a->first/d, a->second/d);
+  if (a->first/d == a->second/d) return bounded(a->first%d, a->second%d);
+  return bounded(a->first < 0 ? -(d-1) : 0, a->second > 0 ? d-1 : 0);
+}
 // Modular arithmetic preserves power-of-two congruences even when its signed
 // value wraps. In particular, an aligned origin plus a tile shorter than that
 // power of two cannot cross the signed upper endpoint. This compile-time fact
@@ -53,6 +119,9 @@ inline unsigned zeroBits(Value value, unsigned depth = 0) {
                        ? 64 : cast<IntegerType>(value.getType()).getWidth();
   APInt n;
   if (matchPattern(value, m_ConstantInt(&n))) return n.countTrailingZeros();
+  if (auto loop = loopDomain(value))
+    return std::min(APInt(width, (uint64_t)loop->first).countTrailingZeros(),
+                    APInt(width, (uint64_t)loop->step).countTrailingZeros());
   auto *op = value.getDefiningOp();
   if (isa_and_nonnull<arith::MulIOp>(op))
     return std::min(width, zeroBits(op->getOperand(0), depth + 1) +
@@ -68,6 +137,7 @@ inline std::pair<int64_t, int64_t> scalarRange(Value value,
                                              unsigned depth = 0) {
   if (auto n = constant(value)) return {*n, *n};
   auto range = *limits(value.getType());
+  if (auto proven = checkedRange(value)) return *proven;
   if (depth < 16) {
     if (auto ext = value.getDefiningOp<arith::ExtSIOp>()) {
       if (limits(ext.getIn().getType()))

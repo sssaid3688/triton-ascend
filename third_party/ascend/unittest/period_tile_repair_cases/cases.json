@@ -1,0 +1,932 @@
+[
+  {
+    "name": "recompose_i32_d30_s0",
+    "kind": "recompose",
+    "divisor": 30,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i32_d30_s0",
+    "kind": "rem",
+    "divisor": 30,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i32_d30_s0",
+    "kind": "div",
+    "divisor": 30,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i32_d30_s1",
+    "kind": "recompose",
+    "divisor": 30,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i32_d30_s1",
+    "kind": "rem",
+    "divisor": 30,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i32_d30_s1",
+    "kind": "div",
+    "divisor": 30,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i32_d30_s14",
+    "kind": "recompose",
+    "divisor": 30,
+    "phase": 14,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i32_d30_s14",
+    "kind": "rem",
+    "divisor": 30,
+    "phase": 14,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i32_d30_s14",
+    "kind": "div",
+    "divisor": 30,
+    "phase": 14,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i32_d64_s0",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d64_s0",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d64_s0",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d64_s1",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d64_s1",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d64_s1",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d64_s32",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 32,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d64_s32",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 32,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d64_s32",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 32,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d64_s48",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 48,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i32_d64_s48",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 48,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i32_d64_s48",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 48,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i32_d128_s0",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d128_s0",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d128_s0",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d128_s1",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d128_s1",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d128_s1",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d128_s96",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 96,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d128_s96",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 96,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d128_s96",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 96,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d128_s112",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 112,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i32_d128_s112",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 112,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i32_d128_s112",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 112,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i32_d129_s0",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d129_s0",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d129_s0",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 0,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d129_s1",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d129_s1",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d129_s1",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 1,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d129_s97",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 97,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i32_d129_s97",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 97,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i32_d129_s97",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 97,
+    "bits": 32,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i32_d129_s113",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 113,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i32_d129_s113",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 113,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i32_d129_s113",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 113,
+    "bits": 32,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i64_d30_s0",
+    "kind": "recompose",
+    "divisor": 30,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i64_d30_s0",
+    "kind": "rem",
+    "divisor": 30,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i64_d30_s0",
+    "kind": "div",
+    "divisor": 30,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i64_d30_s1",
+    "kind": "recompose",
+    "divisor": 30,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i64_d30_s1",
+    "kind": "rem",
+    "divisor": 30,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i64_d30_s1",
+    "kind": "div",
+    "divisor": 30,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i64_d30_s14",
+    "kind": "recompose",
+    "divisor": 30,
+    "phase": 14,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i64_d30_s14",
+    "kind": "rem",
+    "divisor": 30,
+    "phase": 14,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i64_d30_s14",
+    "kind": "div",
+    "divisor": 30,
+    "phase": 14,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i64_d64_s0",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d64_s0",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d64_s0",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d64_s1",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d64_s1",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d64_s1",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d64_s32",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 32,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d64_s32",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 32,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d64_s32",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 32,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d64_s48",
+    "kind": "recompose",
+    "divisor": 64,
+    "phase": 48,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i64_d64_s48",
+    "kind": "rem",
+    "divisor": 64,
+    "phase": 48,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i64_d64_s48",
+    "kind": "div",
+    "divisor": 64,
+    "phase": 48,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i64_d128_s0",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d128_s0",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d128_s0",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d128_s1",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d128_s1",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d128_s1",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d128_s96",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 96,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d128_s96",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 96,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d128_s96",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 96,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d128_s112",
+    "kind": "recompose",
+    "divisor": 128,
+    "phase": 112,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i64_d128_s112",
+    "kind": "rem",
+    "divisor": 128,
+    "phase": 112,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i64_d128_s112",
+    "kind": "div",
+    "divisor": 128,
+    "phase": 112,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "recompose_i64_d129_s0",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d129_s0",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d129_s0",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 0,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d129_s1",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d129_s1",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d129_s1",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 1,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d129_s97",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 97,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "rem_i64_d129_s97",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 97,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "div_i64_d129_s97",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 97,
+    "bits": 64,
+    "no_boundary": true
+  },
+  {
+    "name": "recompose_i64_d129_s113",
+    "kind": "recompose",
+    "divisor": 129,
+    "phase": 113,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "rem_i64_d129_s113",
+    "kind": "rem",
+    "divisor": 129,
+    "phase": 113,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "div_i64_d129_s113",
+    "kind": "div",
+    "divisor": 129,
+    "phase": 113,
+    "bits": 64,
+    "no_boundary": false
+  },
+  {
+    "name": "loop_div_i32_d128_t32_lo0_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_rem_i32_d128_t32_lo0_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_div_i32_d128_t32_lo0_step32_hi1024",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_rem_i32_d128_t32_lo0_step32_hi1024",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_div_i32_d64_t32_lo32_step32_hi256",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_rem_i32_d64_t32_lo32_step32_hi256",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_div_i32_d30_t8_lo0_step8_hi120",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_rem_i32_d30_t8_lo0_step8_hi120",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_div_i32_d128_t32_lo16_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_rem_i32_d128_t32_lo16_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_div_i64_d128_t32_lo0_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_rem_i64_d128_t32_lo0_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_div_i64_d128_t32_lo0_step32_hi1024",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_rem_i64_d128_t32_lo0_step32_hi1024",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_div_i64_d64_t32_lo32_step32_hi256",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_rem_i64_d64_t32_lo32_step32_hi256",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "loop_div_i64_d30_t8_lo0_step8_hi120",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_rem_i64_d30_t8_lo0_step8_hi120",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_div_i64_d128_t32_lo16_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "loop_rem_i64_d128_t32_lo16_step32_hi128",
+    "extra": true,
+    "kind": "loop",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "recompose_guard_same_i32",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": true
+  },
+  {
+    "name": "recompose_guard_different_dividend_i32",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": false
+  },
+  {
+    "name": "recompose_guard_different_divisor_i32",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": false
+  },
+  {
+    "name": "recompose_guard_different_factor_i32",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": false
+  },
+  {
+    "name": "recompose_guard_same_i64",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": true
+  },
+  {
+    "name": "recompose_guard_different_dividend_i64",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": false
+  },
+  {
+    "name": "recompose_guard_different_divisor_i64",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": false
+  },
+  {
+    "name": "recompose_guard_different_factor_i64",
+    "extra": true,
+    "kind": "recomposition_guard",
+    "expect_no_divrem": false
+  },
+  {
+    "name": "store_unique_d128_s112",
+    "extra": true,
+    "kind": "store",
+    "expect_segmented": true,
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "store_duplicate_d128_s112",
+    "extra": true,
+    "kind": "store",
+    "expect_segmented": false,
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "store_unique_d129_s113",
+    "extra": true,
+    "kind": "store",
+    "expect_segmented": true,
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "store_duplicate_d129_s113",
+    "extra": true,
+    "kind": "store",
+    "expect_segmented": false,
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "store_unique_d64_s48",
+    "extra": true,
+    "kind": "store",
+    "expect_segmented": true,
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "store_duplicate_d64_s48",
+    "extra": true,
+    "kind": "store",
+    "expect_segmented": false,
+    "expect_no_tensor_divrem": false
+  }
+]

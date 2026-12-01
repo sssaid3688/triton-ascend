@@ -22,6 +22,7 @@
  */
 
 #include "TritonToStructured/PtrAnalysis.h"
+#include "CoordinateProof.h"
 
 #include <algorithm>
 #include <cassert>
@@ -130,6 +131,8 @@ std::optional<bool> isProgramIdDerived(Value value, unsigned depth) {
 bool isKnownNonNegative(Value value, unsigned depth) {
   if (!value || depth == 0)
     return false;
+  if (auto range = coordinateProof::checkedRange(value))
+    if (range->first >= 0) return true;
   if (auto constant = getIntAttr(value))
     return *constant >= 0;
   if (value.getDefiningOp<triton::GetProgramIdOp>() ||
