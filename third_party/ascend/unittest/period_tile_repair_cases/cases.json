@@ -1364,5 +1364,23 @@
     "name": "controlled_singleton_s121_other2",
     "kind": "actual_controlled_kernel",
     "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "boundary_unit_cross",
+    "kind": "actual_boundary_kernel",
+    "expect_no_tensor_divrem": true,
+    "expect_no_multiaxis_mask_union": true
+  },
+  {
+    "name": "boundary_period30_body_tail",
+    "kind": "actual_boundary_kernel",
+    "expect_no_tensor_divrem": true,
+    "expect_no_multiaxis_mask_union": true
+  },
+  {
+    "name": "boundary_strided_singleton",
+    "kind": "actual_boundary_kernel",
+    "expect_no_tensor_divrem": true,
+    "expect_no_multiaxis_mask_union": true
   }
 ]

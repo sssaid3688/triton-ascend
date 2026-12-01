@@ -476,6 +476,120 @@ Value normalizeLaneFallback(Value value, PatternRewriter &b,
   cache[value]=result;return result;
 }
 
+using MaskInterval = std::pair<int64_t,int64_t>;
+// Recover only conjunctions of static, axis-local interval predicates. This
+// describes validity, not memory addresses: the real load mask is unchanged.
+// Retaining the axis map through transpose/broadcast is essential when two
+// original axes happen to have the same extent.
+bool maskBox(Value value, SmallVector<int> axes,
+             SmallVectorImpl<MaskInterval> &bounds, unsigned depth=0) {
+  if (!value || depth>32) return false;
+  if (auto truth=coordinateProof::constant(value)) {
+    if (!*truth) bounds.front()={0,0};
+    return true;
+  }
+  auto *op=value.getDefiningOp();
+  if (auto andOp=dyn_cast_or_null<arith::AndIOp>(op))
+    return maskBox(andOp.getLhs(),axes,bounds,depth+1) &&
+           maskBox(andOp.getRhs(),axes,bounds,depth+1);
+  if (auto expand=dyn_cast_or_null<triton::ExpandDimsOp>(op)) {
+    axes.erase(axes.begin()+expand.getAxis());
+    return maskBox(expand.getSrc(),axes,bounds,depth+1);
+  }
+  if (auto broadcast=dyn_cast_or_null<triton::BroadcastOp>(op))
+    return maskBox(broadcast.getSrc(),axes,bounds,depth+1);
+  if (auto trans=dyn_cast_or_null<triton::TransOp>(op)) {
+    auto input=axes;
+    for (unsigned i=0;i<axes.size();++i) input[trans.getOrder()[i]]=axes[i];
+    return maskBox(trans.getSrc(),input,bounds,depth+1);
+  }
+  auto cmp=dyn_cast_or_null<arith::CmpIOp>(op);
+  auto type=dyn_cast<RankedTensorType>(value.getType());
+  if (!cmp || !type || type.getRank()!=(int)axes.size()) return false;
+  for (unsigned axis=0;axis<axes.size();++axis) {
+    auto a=axisAffine(cmp.getLhs(),axis),c=axisAffine(cmp.getRhs(),axis);
+    if (!a || !c) continue;
+    auto test=[&](int64_t lane)->std::optional<bool> {
+      __int128 lhs=(__int128)a->start+(__int128)a->step*lane;
+      __int128 rhs=(__int128)c->start+(__int128)c->step*lane;
+      switch(cmp.getPredicate()) {
+      case arith::CmpIPredicate::slt:return lhs<rhs;
+      case arith::CmpIPredicate::sle:return lhs<=rhs;
+      case arith::CmpIPredicate::sgt:return lhs>rhs;
+      case arith::CmpIPredicate::sge:return lhs>=rhs;
+      default:return {};
+      }
+    };
+    int64_t length=type.getDimSize(axis);
+    if (length<=0) return false;
+    auto first=test(0),last=test(length-1);
+    if (!first || !last) return false;
+    if (*first==*last) {
+      if (!*first) bounds.front()={0,0};
+      return true;
+    }
+    // A signed affine comparison is monotone over the proven local interval.
+    int64_t lo=1,hi=length-1;
+    while (lo<hi) {
+      int64_t mid=lo+(hi-lo)/2;
+      if (*test(mid)==*first) lo=mid+1;else hi=mid;
+    }
+    auto &bound=bounds[axes[axis]];
+    if (*first) bound.second=std::min(bound.second,lo);
+    else bound.first=std::max(bound.first,lo);
+    return true;
+  }
+  return false;
+}
+
+// A single cut axis often repeats the same row predicate in every piece.
+// Union its column intervals in one dimension, then broadcast the common
+// predicates once. Do not materialize a whole-tile boolean union per piece.
+Value factorPartitionMask(ArrayRef<SmallVector<MaskInterval>> boxes,
+                          unsigned cutAxis, ArrayRef<int64_t> shape,
+                          PatternRewriter &b, Location loc) {
+  SmallVector<SmallVector<MaskInterval>> active;
+  for (auto &box:boxes) {
+    if (llvm::any_of(box,[](auto range){return range.first>=range.second;})) continue;
+    if (!active.empty())
+      for (unsigned axis=0;axis<shape.size();++axis)
+        if (axis!=cutAxis && box[axis]!=active.front()[axis]) return {};
+    active.push_back(box);
+  }
+  auto fullType=RankedTensorType::get(shape,b.getI1Type());
+  if (active.empty()) return b.create<arith::ConstantOp>(loc,
+      DenseElementsAttr::get(fullType,b.getBoolAttr(false)));
+  SmallVector<MaskInterval> intervals;
+  for (auto &box:active) intervals.push_back(box[cutAxis]);
+  llvm::sort(intervals);
+  SmallVector<MaskInterval> merged;
+  for (auto interval:intervals) {
+    if (!merged.empty() && interval.first<=merged.back().second)
+      merged.back().second=std::max(merged.back().second,interval.second);
+    else merged.push_back(interval);
+  }
+  auto intervalMask=[&](unsigned axis,MaskInterval interval)->Value {
+    Value result=compareAxis(b,loc,shape[axis],{0,1},{interval.second,0},arith::CmpIPredicate::slt);
+    if (interval.first) {
+      Value lower=compareAxis(b,loc,shape[axis],{0,1},{interval.first,0},arith::CmpIPredicate::sge);
+      result=b.create<arith::AndIOp>(loc,result,lower);
+    }
+    return result;
+  };
+  Value axisMask;
+  for (auto interval:merged) {
+    Value piece=intervalMask(cutAxis,interval);
+    axisMask=axisMask?b.create<arith::OrIOp>(loc,axisMask,piece):piece;
+  }
+  Value result=broadcastAxis(axisMask,cutAxis,shape,b,loc);
+  for (unsigned axis=0;axis<shape.size();++axis) {
+    if (axis==cutAxis || active.front()[axis]==MaskInterval{0,shape[axis]}) continue;
+    Value common=broadcastAxis(intervalMask(axis,active.front()[axis]),axis,shape,b,loc);
+    result=b.create<arith::AndIOp>(loc,result,common);
+  }
+  return result;
+}
+
 template<typename Op>
 LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   constexpr bool isLoad=std::is_same_v<Op,triton::LoadOp>;
@@ -499,6 +613,8 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   Block scratch;PatternRewriter b(rewriter.getContext());b.setInsertionPointToEnd(&scratch);
   Value result,assembledMask;
   SmallVector<Value> loadedPieces;
+  SmallVector<SmallVector<MaskInterval>> maskBoxes;
+  bool factorMask=concatAssembly;
   bool fullOther=false,requiresDenseSegmentLayout=false;
   if constexpr(isLoad) {
     if (!concatAssembly)
@@ -613,6 +729,17 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
       if (concatAssembly) loadedPieces.push_back(loaded);
       else result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
       if (fullOther) {
+        if (factorMask) {
+          SmallVector<MaskInterval> box;
+          for (int64_t size:sizes) box.push_back({0,size});
+          if (!maskBox(mask,axes,box)) factorMask=false;
+          else {
+            for (unsigned axis=0;axis<box.size();++axis) {
+              box[axis].first+=starts[axis];box[axis].second+=starts[axis];
+            }
+            maskBoxes.push_back(std::move(box));
+          }
+        }
         // Recreate validity in original lane coordinates. Avoid inserting
         // non-byte-aligned i1 slices: downstream mask packing is not ordinary
         // element-sized slice copying. Memory itself still uses the local mask.
@@ -671,6 +798,11 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
     result=loadedPieces.front();
   }
   if constexpr(isLoad) if (fullOther) {
+    if (factorMask) {
+      unsigned cutAxis=0;while(cuts[cutAxis].size()==2) ++cutAxis;
+      if (Value factored=factorPartitionMask(maskBoxes,cutAxis,type.getShape(),b,op.getLoc()))
+        assembledMask=factored;
+    }
     // Preserve the original fallback computation and select once after lane
     // order recovery. Slicing other first can spread i64 scalar layouts into
     // each transfer's buffer, and duplicates fallback computation per piece.

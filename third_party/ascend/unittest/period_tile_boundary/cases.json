@@ -1,0 +1,38 @@
+[
+  {
+    "name": "unit_cross_16_16",
+    "D": 128,
+    "S": 112,
+    "K": 1,
+    "rows": 32,
+    "tile": 32,
+    "dtype": "float32",
+    "other": 0,
+    "bits": 32,
+    "cap": 128
+  },
+  {
+    "name": "period30_body_tail",
+    "D": 30,
+    "S": 0,
+    "K": 1,
+    "rows": 32,
+    "tile": 128,
+    "dtype": "float32",
+    "other": 2,
+    "bits": 64,
+    "cap": 29
+  },
+  {
+    "name": "strided_singleton",
+    "D": 127,
+    "S": 126,
+    "K": 3,
+    "rows": 16,
+    "tile": 8,
+    "dtype": "float16",
+    "other": 1,
+    "bits": 32,
+    "cap": 127
+  }
+]

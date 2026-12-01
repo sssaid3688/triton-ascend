@@ -27,6 +27,7 @@ def main():
   if case.get('expect_retained_tensor_divrem'):assert tensor_period>0,case['name']
   if 'expect_no_divrem' in case:assert bool(re.search(r'arith\.(?:divsi|remsi)',text))!=case['expect_no_divrem'],case['name']
   if 'expect_segmented' in case:assert bool(text.count('tts.segmented'))==case['expect_segmented'],case['name']
+  if case.get('expect_no_multiaxis_mask_union'):assert not re.search(r'arith\.ori[^\n]*tensor<\d+x\d+x',text),case['name']
   results.append(dict(name=case['name'],status='pass',tensor_divrem=tensor_period))
  (args.out/'results.json').write_text(json.dumps(results,indent=2))
  print(json.dumps(dict(passed=len(results),device_test=False)))
