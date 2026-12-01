@@ -21,24 +21,39 @@ completed performance or correctness qualification.
 
 ## Validation status at this commit
 
-The current snapshot is `period-tile-repair-20261201-r7`. Its identical source
+The current snapshot is `period-tile-repair-20261201-r9`. Its identical source
 manifest has compiled successfully for ARM (A2/A3) and x86 (A5):
-`13bc4a71fb2480b201eb8103e48fee64f95a544dcc20a24e387eb49226397eaa`.
-Device acceptance for this exact snapshot is still pending.
+`4d0856417fa82c8397ec8487b22d7eb798069cec74ce51079c4ff9c5cfcfba21`.
+The ARM build has also been installed in the isolated A2 candidate directory.
 
-Earlier in this repair, the 512×128×128 GEMM recovered two 32×32 input
+This snapshot additionally handles nested loop-origin splats and keeps
+reconstructed pointer shapes canonical across repeated pass invocations.
+For elementwise load fallback values, it retains the memory mask and restores
+`other` through a post-load select. **The latter change is not yet correct on
+A3; this checkpoint must not be treated as an accepted release.**
+
+| Check | Observed result |
+| --- | --- |
+| Native pass checks on A5 | 134/134 completed and were idempotent; the set includes expected conservative fallbacks |
+| A5 device boundary checks, mixed SIMT/SIMD mode | 24/24 numerical and guard checks passed |
+| A3 device boundary checks, SIMD mode | 16/24 passed; 8 elementwise-`other` cases produced numerical errors |
+| A2 device checks for this exact snapshot | Not yet run |
+
+All 24 A3 cases compiled. Failing case indices are 2, 3, 6, 7, 10, 11, 14
+and 15 in the internal boundary suite. Zero scalar-load counts on A5 do not
+establish successful SIMD conversion, because its mixed mode can use SIMT.
+No new performance claim is made for this snapshot.
+
+Earlier in this repair, the 512x128x128 GEMM recovered two 32x32 input
 transfers. Its measured adapter IR, lowered offline without modification,
 shows direct GM-to-L1 `hivm.hir.nd2nz` operations instead of scalar input reads
 and input workspace round trips. The initial four-operator pilot passed
 numerical and guard checks on A2, A3 and A5. Those results belong to the
 earlier snapshot and do not certify the current boundary extensions.
 
-The preceding boundary candidate passed 133 native pass and idempotence
-checks, including conservative fallbacks. Actual A3 compilation subsequently
-exposed four all-invalid/single-lane failures (`undefined symbol: malloc`) and
-remaining scalar accesses. This snapshot contains the attempted fixes; their
-device verification is not yet complete. A successful pass invocation or
-preserved expression must not be counted as successful structured lowering.
+A successful pass invocation or a preserved expression must not be counted
+as successful structured lowering. Broader correctness, lower-IR and
+performance qualification remains in progress.
 
 ## Native regressions
 

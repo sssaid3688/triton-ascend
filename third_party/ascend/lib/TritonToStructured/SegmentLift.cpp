@@ -360,13 +360,23 @@ Value materializeRectangleAddress(const RectangleAddress &address,
     Value offset=b.create<arith::ConstantOp>(loc,b.getI64IntegerAttr(address.offset));
     base=b.create<triton::AddPtrOp>(loc,base.getType(),base,offset);
   }
-  Value pointer=b.create<triton::SplatOp>(loc,RankedTensorType::get(shape,base.getType()),base);
+  Value pointer=base;
+  SmallVector<int64_t> partial(shape.size(),1);
   for (unsigned axis=0;axis<shape.size();++axis) {
     if (!address.strides[axis] || shape[axis]==1) continue;
+    partial[axis]=shape[axis];
+    auto ptrType=RankedTensorType::get(partial,base.getType());
+    if (isa<triton::PointerType>(pointer.getType()))
+      pointer=b.create<triton::SplatOp>(loc,ptrType,pointer);
+    else if (pointer.getType()!=ptrType)
+      pointer=b.create<triton::BroadcastOp>(loc,ptrType,pointer);
     Value coordinate=affineAxis(b,loc,b.getI64Type(),shape[axis],{0,address.strides[axis]});
-    coordinate=broadcastAxis(coordinate,axis,shape,b,loc);
+    coordinate=broadcastAxis(coordinate,axis,partial,b,loc);
     pointer=b.create<triton::AddPtrOp>(loc,pointer.getType(),pointer,coordinate);
   }
+  auto full=RankedTensorType::get(shape,base.getType());
+  if (isa<triton::PointerType>(pointer.getType())) pointer=b.create<triton::SplatOp>(loc,full,pointer);
+  else if (pointer.getType()!=full) pointer=b.create<triton::BroadcastOp>(loc,full,pointer);
   return pointer;
 }
 
@@ -415,14 +425,22 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
     }
     if constexpr(isLoad) {
       Value other;
+      bool scalarOther=!op.getOther() || bool(op.getOther().template getDefiningOp<triton::SplatOp>());
+      if (auto constant=op.getOther()?op.getOther().template getDefiningOp<arith::ConstantOp>():arith::ConstantOp())
+        if (auto dense=dyn_cast<DenseElementsAttr>(constant.getValue())) scalarOther=dense.isSplat();
       if (op.getOther()) other=b.create<tensor::ExtractSliceOp>(op.getLoc(),
         RankedTensorType::get(sizes,type.getElementType()),op.getOther(),offsetsOFR,sizesOFR,stridesOFR);
       Value loaded;
       auto valid=mask?coordinateProof::constant(mask):std::optional<int64_t>();
       if (valid && !*valid) loaded=other?other:b.create<tensor::EmptyOp>(op.getLoc(),sizes,type.getElementType());
       else {
-        auto load=b.create<triton::LoadOp>(op.getLoc(),ptr,mask,other,op.getCache(),op.getEvict(),op.getIsVolatile());
+        // The downstream block load accepts scalar fallback values. Arbitrary
+        // per-lane other is restored by select after the genuinely masked load;
+        // its unobserved invalid lanes need no additional initialization.
+        auto load=b.create<triton::LoadOp>(op.getLoc(),ptr,mask,scalarOther?other:Value(),op.getCache(),op.getEvict(),op.getIsVolatile());
         load->setAttr("tts.segmented",b.getUnitAttr());loaded=load.getResult();
+        if (!scalarOther && mask && other)
+          loaded=b.create<arith::SelectOp>(op.getLoc(),mask,loaded,other);
       }
       result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
     } else {

@@ -321,7 +321,13 @@ template <typename Op> struct NormalizeBlockIndex : OpRewritePattern<Op> {
     if (!add)
       return failure();
     for (unsigned side = 0; side < 2; ++side) {
-      if (auto splat = add->getOperand(side).template getDefiningOp<triton::SplatOp>()) {
+      Value uniform=add->getOperand(side);
+      for (unsigned depth=0;depth<24;++depth) {
+        auto *producer=uniform.getDefiningOp();
+        if (!isa_and_nonnull<triton::BroadcastOp,triton::ExpandDimsOp>(producer)) break;
+        uniform=producer->getOperand(0);
+      }
+      if (auto splat = uniform.template getDefiningOp<triton::SplatOp>()) {
         base = splat.getSrc();
         lane = add->getOperand(1 - side);
         break;
