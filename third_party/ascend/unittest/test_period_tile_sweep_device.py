@@ -109,5 +109,11 @@ for index,case in enumerate(cases):
  except Exception:rec.update(status='failed',error=traceback.format_exc())
  results.append(rec);(out/'results.json').write_text(json.dumps(results,indent=2))
  print(json.dumps(rec),flush=True)
+ if rec['status']=='failed' and ('507035' in rec['error'] or 'vector core execution' in rec['error']):
+  # Later cases in this faulted process cannot provide independent evidence.
+  # Keep their status absent and restart them in a fresh process after repair.
+  break
+if len(results)!=len(cases) or any(row['status']!='ok' for row in results):
+ raise SystemExit(1)
 
 if any(row["status"]!="ok" for row in results):raise SystemExit(1)

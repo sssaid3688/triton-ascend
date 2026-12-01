@@ -491,11 +491,18 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   if (!plan.collect(op.getPtr(),axes) || (op.getMask() && !plan.collect(op.getMask(),axes))) return failure();
   unsigned leaves=1;for (auto &cuts:plan.cuts) leaves*=cuts.size()-1;
   if (!plan.hasPartialPeriod || leaves<=1 || leaves>8) return failure();
+  unsigned splitAxes=0;for (auto &cuts:plan.cuts) splitAxes+=cuts.size()>2;
+  // A single cut axis is an interval partition. For a Cartesian product of
+  // cuts, preserve the rectangular insert representation: nested concats
+  // introduce multiple transpose chains and inflate packed-mask storage.
+  bool concatAssembly=type.getRank()==2 && splitAxes==1;
   Block scratch;PatternRewriter b(rewriter.getContext());b.setInsertionPointToEnd(&scratch);
   Value result,assembledMask;
   SmallVector<Value> loadedPieces;
   bool fullOther=false,requiresDenseSegmentLayout=false;
   if constexpr(isLoad) {
+    if (!concatAssembly)
+      result=b.create<tensor::EmptyOp>(op.getLoc(),type.getShape(),type.getElementType());
     // Restore every observable fallback after joining the disjoint pieces.
     // Filling individual carriers couples the masked transfer layout to
     // subsequent slice assembly and initializes invisible padding repeatedly.
@@ -548,16 +555,25 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         // A strided transfer may use one 32-byte DMA channel per element.
         // Keep the dense destination row and the channel row proportional:
         // rounding only one of them makes downstream deinterleave invalid.
-        // Capacity is extended by at most one 32-byte row block, and the
+        // Capacity is extended by at most one required row block, and the
         // original logical extent remains part of the real memory mask.
         SmallVector<int64_t> capacity(sizes),zero(sizes.size(),0);
         Value loadPtr=ptr,loadMask=mask,loadOther=other;
         unsigned bits=type.getElementType().getIntOrFloatBitWidth();
+        // A singleton axis has no physical stride to recover. Padding it
+        // would turn a row-strided vector into an artificial rank-two load;
+        // that layout can then spread through concat into adjacent pieces.
         bool strided=address && address->base && sizes.size()==2 &&
-            address->strides.back()>1;
+            sizes.back()>1 && address->strides.back()>1;
         if (strided && (bits==16 || bits==32)) {
           requiresDenseSegmentLayout=true;
           int64_t block=256/bits;
+          // A 32-bit transpose needs one of its two dimensions to be
+          // double-block aligned. If the row count is not, the backend pads
+          // the column stride to 64 bytes. Reserve that same stride before
+          // planning deinterleave, avoiding a separate full-carrier copy.
+          if (bits==32 && ((sizes.front()/block+(sizes.front()%block!=0))%2))
+            block*=2;
           capacity.back()=((sizes.back()+block-1)/block)*block;
         }
         if (capacity!=sizes) {
@@ -586,20 +602,7 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         auto load=b.create<triton::LoadOp>(op.getLoc(),loadPtr,loadMask,loadOther,
             op.getCache(),op.getEvict(),op.getIsVolatile());
         load->setAttr("tts.segmented",b.getUnitAttr());loaded=load.getResult();
-        if (strided && (bits==16 || bits==32)) {
-          // Materialize lane recovery separately from the DMA carrier. A
-          // subview lets the following unaligned concat/transpose repad the
-          // deinterleave destination itself, breaking its row-stride contract.
-          // This gather is over the local result, never over global pointers.
-          Value indices=b.create<triton::MakeRangeOp>(op.getLoc(),
-              RankedTensorType::get({sizes.back()},b.getI32Type()),0,sizes.back());
-          indices=broadcastAxis(indices,sizes.size()-1,sizes,b,op.getLoc());
-          OperationState gather(op.getLoc(),triton::GatherOp::getOperationName());
-          gather.addOperands({loaded,indices});
-          gather.addTypes(RankedTensorType::get(sizes,type.getElementType()));
-          gather.addAttribute("axis",b.getI32IntegerAttr(sizes.size()-1));
-          loaded=b.create(gather)->getResult(0);
-        } else if (capacity!=sizes) {
+        if (capacity!=sizes) {
           SmallVector<OpFoldResult> zeros(sizes.size(),b.getIndexAttr(0));
           loaded=b.create<tensor::ExtractSliceOp>(op.getLoc(),
               RankedTensorType::get(sizes,type.getElementType()),loaded,
@@ -607,7 +610,8 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         }
 
       }
-      loadedPieces.push_back(loaded);
+      if (concatAssembly) loadedPieces.push_back(loaded);
+      else result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
       if (fullOther) {
         // Recreate validity in original lane coordinates. Avoid inserting
         // non-byte-aligned i1 slices: downstream mask packing is not ordinary
@@ -642,7 +646,7 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
       store->setAttr("tts.segmented",b.getUnitAttr());
     }
   }
-  if constexpr(isLoad) {
+  if constexpr(isLoad) if (concatAssembly) {
     // The cut product covers the original tensor exactly. Join complete
     // partitions once per axis instead of overwriting an empty full tile:
     // that overwrite chain can make downstream concat recovery read portions

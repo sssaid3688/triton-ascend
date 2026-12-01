@@ -21,58 +21,54 @@ completed performance or correctness qualification.
 
 ## Validation status at this commit
 
-The source snapshot is `period-tile-repair-20261201-r24`. A3 and A5 builds
-used the identical source manifest `fff238594a5f4e70fab7e0f93f9606577938e3aba3f9ad5f60bb7a780bd84b03`; the matching ARM compiler
-and source overlay were copied to A2 and verified. Baseline binaries were
-not modified.
+The current source snapshot is `period-tile-repair-20261201-r28`, with source
+manifest `f1bffeea24195f39145f76f6575423947d98e7e4f0c9b83c68e115a2660fd9d7`. A3 and A5 builds and the A2 port use the same compiler
+source. Frozen baseline binaries remain unchanged. This is a development
+checkpoint; the remaining device suites, cross-platform performance and final
+lowered-memory-transfer audit are still pending.
 
-**This is an experimental source checkpoint, not a qualified release. A3
-still has a device execution failure.** It is uploaded at the user's request
-so the current code and its limitations are preserved together.
+This update removes r24's local-gather experiment. Singleton inner axes do not
+need a physical inner-stride carrier. Other rank-two strided carriers reserve
+the row alignment required by downstream transpose/deinterleave: 32-byte
+blocks, or a double block for FP32 when the row count does not supply that
+alignment. Padding remains excluded by the true load mask. No explicit
+full-carrier copy is added. Single-axis rank-two partitions use `tensor.concat`;
+multi-axis and higher-rank partitions retain `tensor.insert_slice` assembly,
+avoiding the nested transpose chains observed with concatenation on every axis.
 
-Since r20, segmented loads assemble complete, disjoint partitions with
-`tensor.concat`. The original masked fallback is restored after assembly;
-singleton masks are broadcast before intersection. Wholly inactive pieces
-use their fallback slice without a memory load, avoiding an uninitialized
-concat input. Rank-two strided carriers remain bounded and padded to a
-32-byte block, with padding excluded by the real memory mask.
+The original masked fallback is restored after assembly. Singleton masks are
+broadcast before intersection, and wholly inactive pieces use their original
+fallback slice without a memory load. Affected kernels still carry
+`tts.require_dense_segment_layout`; automatic storage alignment is disabled
+for that A2/A3 kernel. This option is kernel-wide. Unmarked kernels and A5
+retain their existing settings.
 
-The current r24 experiment recovers logical lanes from certain strided
-carriers with a local `tt.gather`. It was intended to separate the transfer
-layout from later concat/transpose alignment. A3's failure below means this
-experiment is **not accepted as the final repair**, and must not be assumed
-to improve correctness or performance over r23 or r20.
-
-Affected kernels still carry `tts.require_dense_segment_layout`; the A2/A3
-backend disables automatic storage alignment for the marked kernel. This
-setting is kernel-wide. Unmarked kernels and the A5 backend retain their
-existing options. Disabling that option alone does not prevent mandatory
-alignment introduced by later transpose operations.
-
-| Check on this exact r24 snapshot | Observed result |
+| Check on this exact r28 snapshot | Observed result |
 | --- | --- |
-| Native pass checks | 193/193 passed and were idempotent; includes intentional conservative fallbacks |
-| Independent transformed-load IR checks | 24/24 varying-tile cases passed values and active-read-address checks |
-| A5 rectangle device suite, mixed SIMT/SIMD mode | 24/24 numerical and guard checks passed |
-| A5 varying-tile device sweep, mixed SIMT/SIMD mode | 24/24 numerical and guard checks passed |
-| A3 varying-tile device sweep, SIMD mode | Indices 0-3 passed; index 4 compiled but caused device error 507035; indices 5-23 subsequently failed in the same faulted process |
-| A2 r24 device qualification | Not run; matching source and compiler were copied and hash-verified only |
-| A3 r24 rectangle/generalized and A5 r24 generalized suites | Not run |
-| Final r24 performance qualification | Pending; no r24 speedup claim |
+| Native pass checks | 199/199 passed and were idempotent, including intentional fallbacks |
+| Independent transformed-load IR checks | 60/60 passed values and active-read-address checks |
+| A5 device suites, mixed SIMT/SIMD mode | Rectangle, generalized, varying-tile and singleton: 24/24 each |
+| A3 device suites, SIMD mode | Generalized, varying-tile and singleton: 24/24 each; rectangle pending |
+| A2 device suites, SIMD mode | Generalized and varying-tile: 24/24 each; rectangle and singleton pending |
+| Historical native comparison against the frozen nonaligned compiler | 1768/1768 checks passed in both; no lost conversion or new semantic failures; 1757 identical IR outputs |
+| Proven-aligned subset | 150 cases; 147 identical IR outputs; no additional counted branches, loads, slices or div/rem |
+| A5 four-operator timing pilot | All 12 old-Off/old-On/candidate runs passed numerical and guard checks; both On outputs exactly match Off |
+| Final cross-platform performance and lowered transfer audit | Pending |
 
-The first failing A3 case is a 16 x 8 tile with period 127, phase 124,
-stride 3, i32 coordinates and NaN fallback, in the quotient-address family
-(`kind=1`). The runtime reports abnormal vector-core execution and an
-invalid-GM-address diagnostic. This does not identify the faulty lowering
-operation by itself. Later failures in that process cannot be counted as
-19 independent kernel failures or passes; those cases need independent
-reruns after repair. Exact inputs and outcome classifications are saved in
-`linearization-period-tile-r24-validation.json`.
+Generalized indices 11 and 23 deliberately exceed the segment budget and
+retain the original memory path. They are successful correctness checks,
+not successful structured conversions. These counts are not SIMD rates;
+absence of scalar adapter loads on A5 is insufficient evidence of SIMD
+conversion in mixed mode. Earlier revision results are not r28 qualification.
 
-These are correctness results, not SIMD conversion rates. Frontend and
-interpreter success do not establish device correctness; absence of scalar
-loads on A5 alone does not establish SIMD conversion in mixed mode. Earlier
-r19/r20 qualification and performance results do not apply to this snapshot.
+The A5 pilot uses three warmups, three samples and one round. Its target GEMM
+`512 x 128 x 128` measured 39.405 us for old Off, 6.825 us for old On and
+6.364 us for the candidate (6.19x relative to old Off). Other pilot operators
+were slower than old On in this short run, so this is not evidence of a stable
+performance improvement over old On or a completed performance qualification.
+Exact per-case results, hashes and timing samples are recorded in
+`linearization-period-tile-r28-validation.json`. Old Off means
+`optimize_dynamic_offset=False`, not that every structured pass is disabled.
 
 ## Reproducing the regression suites
 
@@ -84,7 +80,7 @@ python third_party/ascend/unittest/test_period_tile_repair.py \
   --python-root "$PWD/python" --out /path/to/new-native-output
 ```
 
-The 193 fixtures cover typed quotient/remainder reconstruction, bounded loop
+The 199 fixtures cover typed quotient/remainder reconstruction, bounded loop
 phases, crossing rectangles, singleton masks, actual kernel TTIR, store
 fallbacks and negative/overflow/type-narrowing proof guards.
 
@@ -99,6 +95,8 @@ python third_party/ascend/unittest/test_period_tile_generalized_device.py \
   --source "$PWD" --platform a3 --arm on --out /path/to/new-generalized-output
 python third_party/ascend/unittest/test_period_tile_sweep_device.py \
   --source "$PWD" --platform a3 --arm on --out /path/to/new-sweep-output
+python third_party/ascend/unittest/test_period_tile_singleton_device.py \
+  --source "$PWD" --platform a3 --arm on --out /path/to/new-singleton-output
 ```
 
 Use `a2`, `a3` or `a5` for `--platform`. A5 uses mixed SIMT/SIMD mode; A2/A3

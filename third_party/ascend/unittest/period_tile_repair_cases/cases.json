@@ -1334,5 +1334,35 @@
     "extra": true,
     "kind": "real_boundary_sweep",
     "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "controlled_singleton_s124_other0",
+    "kind": "actual_controlled_kernel",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "controlled_singleton_s124_other1",
+    "kind": "actual_controlled_kernel",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "controlled_singleton_s124_other2",
+    "kind": "actual_controlled_kernel",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "controlled_singleton_s121_other0",
+    "kind": "actual_controlled_kernel",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "controlled_singleton_s121_other1",
+    "kind": "actual_controlled_kernel",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "controlled_singleton_s121_other2",
+    "kind": "actual_controlled_kernel",
+    "expect_no_tensor_divrem": true
   }
 ]
