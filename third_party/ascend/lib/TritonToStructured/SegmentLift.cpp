@@ -47,6 +47,38 @@ Value broadcastAxis(Value value, int axis, ArrayRef<int64_t> shape,
   if (type!=value.getType()) value=b.create<triton::BroadcastOp>(loc,type,value);
   return value;
 }
+// Compare two proven affine coordinates in the original integer width, then
+// express the result on the local unit-stride lane axis. This avoids requiring
+// downstream mask analysis to interpret scaled or i64 coordinate arithmetic.
+Value compareAxis(PatternRewriter &b, Location loc, int64_t length,
+                  AxisAffine lhs, AxisAffine rhs, arith::CmpIPredicate pred) {
+  if (length<=0 || length>INT32_MAX) return {};
+  auto test=[&](int64_t i)->std::optional<bool> {
+    __int128 a=(__int128)lhs.start+(__int128)lhs.step*i;
+    __int128 c=(__int128)rhs.start+(__int128)rhs.step*i;
+    switch(pred) {
+    case arith::CmpIPredicate::slt:return a<c;
+    case arith::CmpIPredicate::sle:return a<=c;
+    case arith::CmpIPredicate::sgt:return a>c;
+    case arith::CmpIPredicate::sge:return a>=c;
+    default:return {};
+    }
+  };
+  auto first=test(0),last=test(length-1);
+  if (!first || !last) return {};
+  auto boolType=RankedTensorType::get({length},b.getI1Type());
+  if (*first==*last) return b.create<arith::ConstantOp>(loc,
+      DenseElementsAttr::get(boolType,b.getBoolAttr(*first)));
+  int64_t lo=1,hi=length-1;
+  while (lo<hi) {
+    int64_t mid=lo+(hi-lo)/2;
+    if (*test(mid)==*first) lo=mid+1;else hi=mid;
+  }
+  Value lane=affineAxis(b,loc,b.getI32Type(),length,{0,1});
+  Value bound=affineAxis(b,loc,b.getI32Type(),length,{lo,0});
+  return b.create<arith::CmpIOp>(loc,*first?arith::CmpIPredicate::slt:
+      arith::CmpIPredicate::sge,lane,bound);
+}
 std::optional<AxisAffine> axisAffine(Value value, int axis, unsigned depth = 0) {
   if (!value || depth > 32) return {};
   if (auto n = coordinateProof::constant(value)) return AxisAffine{*n, 0};
@@ -166,7 +198,9 @@ struct RectangleClone {
     Value result;
     if (auto range=dyn_cast<triton::MakeRangeOp>(op)) {
       int64_t start=range.getStart()+offsets[axes[0]];
-      result=b.create<triton::MakeRangeOp>(op->getLoc(),target,start,start+shape[0]);
+      // MakeRange exposes unsigned bounds. A lifted mask can have a negative
+      // local origin; keep that displacement in signed arithmetic instead.
+      result=affineAxis(b,op->getLoc(),target.getElementType(),shape[0],{start,1});
     } else if (auto c=dyn_cast<arith::ConstantOp>(op)) {
       auto dense=dyn_cast<DenseElementsAttr>(c.getValue());
       if (!dense || !dense.isSplat()) return {};
@@ -219,9 +253,12 @@ struct RectangleClone {
             for (int axis=0;axis<target.getRank();++axis) {
               auto lhs=axisAffine(cmp.getLhs(),axis),rhs=axisAffine(cmp.getRhs(),axis);
               if (!lhs || !rhs) continue;
-              Value av=affineAxis(b,op->getLoc(),integer,shape[axis],*lhs);
-              Value bv=affineAxis(b,op->getLoc(),integer,shape[axis],*rhs);
-              Value comparison=b.create<arith::CmpIOp>(op->getLoc(),cmp.getPredicate(),av,bv);
+              Value comparison=compareAxis(b,op->getLoc(),shape[axis],*lhs,*rhs,cmp.getPredicate());
+              if (!comparison) {
+                Value av=affineAxis(b,op->getLoc(),integer,shape[axis],*lhs);
+                Value bv=affineAxis(b,op->getLoc(),integer,shape[axis],*rhs);
+                comparison=b.create<arith::CmpIOp>(op->getLoc(),cmp.getPredicate(),av,bv);
+              }
               result=broadcastAxis(comparison,axis,shape,b,op->getLoc());break;
             }
         }
@@ -380,6 +417,94 @@ Value materializeRectangleAddress(const RectangleAddress &address,
   return pointer;
 }
 
+// Narrow only a completely proven fallback integer expression. This does not
+// change address widths, and an unbounded or wrapping intermediate keeps its
+// original type. In particular, do not let avoidable i64 lane arithmetic impose
+// a scalar-padded layout on an otherwise vectorizable memory transfer.
+Value narrowFallbackInteger(Value value, PatternRewriter &b,
+                           llvm::DenseMap<Value,Value> &cache) {
+  auto type=dyn_cast<RankedTensorType>(value.getType());
+  if (!type) return {};
+  if (type.getElementType().isInteger(32)) return value;
+  if (!type.getElementType().isInteger(64)) return {};
+  if (auto found=cache.find(value);found!=cache.end()) return found->second;
+  auto range=coordinateProof::checkedRange(value);
+  if (!range || range->first<INT32_MIN || range->second>INT32_MAX) return {};
+  auto *op=value.getDefiningOp();if (!op) return {};
+  auto target=RankedTensorType::get(type.getShape(),b.getI32Type());
+  Value result;
+  if (auto ext=dyn_cast<arith::ExtSIOp>(op)) {
+    result=narrowFallbackInteger(ext.getIn(),b,cache);
+  } else if (auto n=coordinateProof::constant(value)) {
+    result=b.create<arith::ConstantOp>(op->getLoc(),
+        DenseElementsAttr::get(target,b.getI32IntegerAttr(*n)));
+  } else if (isa<arith::AddIOp,arith::SubIOp,arith::MulIOp,
+                 triton::BroadcastOp,triton::ExpandDimsOp,triton::TransOp>(op)) {
+    IRMapping mapping;
+    for (Value operand:op->getOperands()) {
+      Value mapped=narrowFallbackInteger(operand,b,cache);
+      if (!mapped) return {};
+      mapping.map(operand,mapped);
+    }
+    Operation *copy=b.clone(*op,mapping);copy->getResult(0).setType(target);
+    for (auto name:{"tt.divisibility","tt.contiguity","tt.constancy"}) copy->removeAttr(name);
+    result=copy->getResult(0);
+  }
+  if (result) cache[value]=result;
+  return result;
+}
+Value normalizeLaneFallback(Value value, PatternRewriter &b,
+                            llvm::DenseMap<Value,Value> &cache,
+                            llvm::DenseMap<Value,Value> &integerCache) {
+  if (auto found=cache.find(value);found!=cache.end()) return found->second;
+  auto *op=value.getDefiningOp();if (!op) return value;
+  Value result=value;
+  if (auto cast=dyn_cast<arith::SIToFPOp>(op)) {
+    Value input=narrowFallbackInteger(cast.getIn(),b,integerCache);
+    if (input && input!=cast.getIn())
+      result=b.create<arith::SIToFPOp>(op->getLoc(),value.getType(),input);
+  } else if (isa<arith::AddFOp,arith::SubFOp,arith::MulFOp,
+                 arith::ExtFOp,arith::TruncFOp>(op)) {
+    IRMapping mapping;bool changed=false;
+    for (Value operand:op->getOperands()) {
+      Value mapped=normalizeLaneFallback(operand,b,cache,integerCache);
+      changed|=mapped!=operand;mapping.map(operand,mapped);
+    }
+    if (changed) result=b.clone(*op,mapping)->getResult(0);
+  }
+  cache[value]=result;return result;
+}
+
+Value permuteRectangleMask(Value value, SmallVector<int> axes,
+                           ArrayRef<int64_t> shape, PatternRewriter &b,
+                           unsigned depth=0) {
+  if (!value || depth>32) return {};
+  if (auto constant=coordinateProof::constant(value))
+    return b.create<arith::ConstantOp>(value.getLoc(),DenseElementsAttr::get(
+        RankedTensorType::get(shape,b.getI1Type()),b.getBoolAttr(*constant!=0)));
+  auto *op=value.getDefiningOp();if (!op) return {};
+  if (auto expand=dyn_cast<triton::ExpandDimsOp>(op)) {
+    axes.erase(axes.begin()+expand.getAxis());
+    return permuteRectangleMask(expand.getSrc(),axes,shape,b,depth+1);
+  }
+  if (auto broadcast=dyn_cast<triton::BroadcastOp>(op))
+    return permuteRectangleMask(broadcast.getSrc(),axes,shape,b,depth+1);
+  if (auto trans=dyn_cast<triton::TransOp>(op)) {
+    auto input=axes;
+    for (unsigned i=0;i<axes.size();++i) input[trans.getOrder()[i]]=axes[i];
+    return permuteRectangleMask(trans.getSrc(),input,shape,b,depth+1);
+  }
+  if (auto both=dyn_cast<arith::AndIOp>(op)) {
+    Value a=permuteRectangleMask(both.getLhs(),axes,shape,b,depth+1);
+    Value c=permuteRectangleMask(both.getRhs(),axes,shape,b,depth+1);
+    if (!a || !c) return {};
+    return b.create<arith::AndIOp>(op->getLoc(),a,c);
+  }
+  if (isa<arith::CmpIOp>(op) && axes.size()==1)
+    return broadcastAxis(value,axes[0],shape,b,op->getLoc());
+  return {};
+}
+
 template<typename Op>
 LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   constexpr bool isLoad=std::is_same_v<Op,triton::LoadOp>;
@@ -396,8 +521,15 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   unsigned leaves=1;for (auto &cuts:plan.cuts) leaves*=cuts.size()-1;
   if (!plan.hasPartialPeriod || leaves<=1 || leaves>8) return failure();
   Block scratch;PatternRewriter b(rewriter.getContext());b.setInsertionPointToEnd(&scratch);
-  Value result;
-  if constexpr(isLoad) result=b.create<tensor::EmptyOp>(op.getLoc(),type.getShape(),type.getElementType());
+  Value result,assembledMask;
+  bool fullOther=false;
+  if constexpr(isLoad) {
+    result=b.create<tensor::EmptyOp>(op.getLoc(),type.getShape(),type.getElementType());
+    bool scalarOther=!op.getOther() || bool(op.getOther().template getDefiningOp<triton::SplatOp>());
+    if (auto constant=op.getOther()?op.getOther().template getDefiningOp<arith::ConstantOp>():arith::ConstantOp())
+      if (auto dense=dyn_cast<DenseElementsAttr>(constant.getValue())) scalarOther=dense.isSplat();
+    fullOther=op.getMask() && !scalarOther;
+  }
   SmallVector<RectangleAddress> addresses;
   SmallVector<SmallVector<int64_t>> leafShapes;
   SmallVector<SmallVector<int64_t>> cuts;
@@ -425,10 +557,7 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
     }
     if constexpr(isLoad) {
       Value other;
-      bool scalarOther=!op.getOther() || bool(op.getOther().template getDefiningOp<triton::SplatOp>());
-      if (auto constant=op.getOther()?op.getOther().template getDefiningOp<arith::ConstantOp>():arith::ConstantOp())
-        if (auto dense=dyn_cast<DenseElementsAttr>(constant.getValue())) scalarOther=dense.isSplat();
-      if (op.getOther()) other=b.create<tensor::ExtractSliceOp>(op.getLoc(),
+      if (op.getOther() && !fullOther) other=b.create<tensor::ExtractSliceOp>(op.getLoc(),
         RankedTensorType::get(sizes,type.getElementType()),op.getOther(),offsetsOFR,sizesOFR,stridesOFR);
       Value loaded;
       auto valid=mask?coordinateProof::constant(mask):std::optional<int64_t>();
@@ -437,12 +566,68 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         // The downstream block load accepts scalar fallback values. Arbitrary
         // per-lane other is restored by select after the genuinely masked load;
         // its unobserved invalid lanes need no additional initialization.
-        auto load=b.create<triton::LoadOp>(op.getLoc(),ptr,mask,scalarOther?other:Value(),op.getCache(),op.getEvict(),op.getIsVolatile());
+        // Expose a non-unit innermost GM stride as the outer transfer axis.
+        // The explicit inverse transpose separates transfer and consumer
+        // layouts; otherwise downstream deinterleave may inherit the padded
+        // consumer stride. The memory mask is transposed with the pointer.
+        SmallVector<int32_t> order;
+        bool transposeLoad=address && sizes.size()>=2 &&
+            address->strides.back()>1 && address->strides[sizes.size()-2]>0;
+        auto transpose=[&](Value value)->Value {
+          if (!value) return {};
+          auto input=cast<RankedTensorType>(value.getType());
+          SmallVector<int64_t> shape(input.getShape());
+          std::swap(shape[shape.size()-1],shape[shape.size()-2]);
+          return b.create<triton::TransOp>(op.getLoc(),
+              RankedTensorType::get(shape,input.getElementType()),value,order);
+        };
+        if (transposeLoad) {
+          for (unsigned i=0;i<sizes.size();++i) order.push_back(i);
+          std::swap(order[order.size()-1],order[order.size()-2]);
+        }
+        Value loadPtr=ptr,loadMask=mask;
+        if (transposeLoad) {
+          auto permuted=*address;SmallVector<int64_t> shape;
+          SmallVector<int> maskAxes(order.size());
+          for (unsigned i=0;i<order.size();++i) {
+            shape.push_back(sizes[order[i]]);
+            permuted.strides[i]=address->strides[order[i]];maskAxes[order[i]]=i;
+          }
+          // Pointer transposes are not legal in the unstructured fallback.
+          // Construct the permuted affine address and one-axis masks directly.
+          loadPtr=materializeRectangleAddress(permuted,shape,b,op.getLoc());
+          if (mask) {
+            loadMask=permuteRectangleMask(mask,maskAxes,shape,b);
+            if (!loadMask) return failure();
+          }
+        }
+        auto load=b.create<triton::LoadOp>(op.getLoc(),loadPtr,loadMask,
+            transposeLoad?transpose(other):other,op.getCache(),op.getEvict(),op.getIsVolatile());
         load->setAttr("tts.segmented",b.getUnitAttr());loaded=load.getResult();
-        if (!scalarOther && mask && other)
-          loaded=b.create<arith::SelectOp>(op.getLoc(),mask,loaded,other);
+        if (transposeLoad) loaded=transpose(loaded);
+
       }
       result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
+      if (fullOther) {
+        // Recreate validity in original lane coordinates. Avoid inserting
+        // non-byte-aligned i1 slices: downstream mask packing is not ordinary
+        // element-sized slice copying. Memory itself still uses the local mask.
+        SmallVector<int64_t> origin;for (int64_t start:starts) origin.push_back(-start);
+        RectangleClone lift{sizes,origin,type.getShape(),b};
+        Value piece=lift.clone(mask,axes);if (!piece) return failure();
+        for (unsigned axis=0;axis<starts.size();++axis) {
+          if (!starts[axis] && sizes[axis]==type.getDimSize(axis)) continue;
+          auto constrain=[&](int64_t bound,arith::CmpIPredicate predicate) {
+            Value limit=compareAxis(b,op.getLoc(),type.getDimSize(axis),{0,1},{bound,0},predicate);
+            limit=broadcastAxis(limit,axis,type.getShape(),b,op.getLoc());
+            piece=b.create<arith::AndIOp>(op.getLoc(),piece,limit);
+          };
+          if (starts[axis]) constrain(starts[axis],arith::CmpIPredicate::sge);
+          if (starts[axis]+sizes[axis]<type.getDimSize(axis))
+            constrain(starts[axis]+sizes[axis],arith::CmpIPredicate::slt);
+        }
+        assembledMask=assembledMask?b.create<arith::OrIOp>(op.getLoc(),assembledMask,piece):piece;
+      }
     } else {
       auto valid=mask?coordinateProof::constant(mask):std::optional<int64_t>();
       if (valid && !*valid) continue;
@@ -453,6 +638,16 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
       auto store=b.create<triton::StoreOp>(op.getLoc(),ptr,value,mask,op.getBoundaryCheck(),op.getCache(),op.getEvict());
       store->setAttr("tts.segmented",b.getUnitAttr());
     }
+  }
+  if constexpr(isLoad) if (fullOther) {
+    // Preserve the original fallback computation and select once after lane
+    // order recovery. Slicing other first can spread i64 scalar layouts into
+    // each transfer's buffer, and duplicates fallback computation per piece.
+    llvm::DenseMap<Value,Value> fallbackCache,integerCache;
+    Value other=normalizeLaneFallback(op.getOther(),b,fallbackCache,integerCache);
+    auto select=b.create<arith::SelectOp>(op.getLoc(),assembledMask,result,other);
+    select->setAttr("tts.preserve_lane_fallback",b.getUnitAttr());
+    result=select;
   }
   if constexpr(!isLoad) if (!addresses.empty() && !disjointStoreRectangles(addresses,leafShapes)) return failure();
   while (!scratch.empty()) rewriter.moveOpBefore(&scratch.front(),op);

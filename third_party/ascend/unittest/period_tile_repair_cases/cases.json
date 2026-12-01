@@ -720,6 +720,22 @@
     "no_boundary": false
   },
   {
+    "name": "c1_token_gemm-008",
+    "kind": "archived"
+  },
+  {
+    "name": "c1_token_gemm-019",
+    "kind": "archived"
+  },
+  {
+    "name": "c3_gqa_attn-021",
+    "kind": "archived"
+  },
+  {
+    "name": "m3_row_gather_scale-001",
+    "kind": "archived"
+  },
+  {
     "name": "loop_div_i32_d128_t32_lo0_step32_hi128",
     "extra": true,
     "kind": "loop",
@@ -928,5 +944,251 @@
     "kind": "store",
     "expect_segmented": false,
     "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "real_triton_000",
+    "extra": true,
+    "kind": "real_triton",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_triton_001",
+    "extra": true,
+    "kind": "real_triton",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_triton_003",
+    "extra": true,
+    "kind": "real_triton",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_triton_008",
+    "extra": true,
+    "kind": "real_triton",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_triton_016",
+    "extra": true,
+    "kind": "real_triton",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_loop_22",
+    "extra": true,
+    "kind": "real_triton",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_000",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_001",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_002",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_003",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_004",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_005",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_006",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_007",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_008",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_009",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_010",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_011",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": false
+  },
+  {
+    "name": "real_multiaxis_012",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_013",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_014",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_015",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_016",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_017",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_018",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_019",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_020",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_021",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_multiaxis_022",
+    "extra": true,
+    "kind": "real_multiaxis",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_div_negative_i32",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_div_overflow_i32",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_div_narrow_cast_i32",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_rem_negative_i32",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_rem_overflow_i32",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_rem_narrow_cast_i32",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_div_negative_i64",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_div_overflow_i64",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_div_narrow_cast_i64",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_rem_negative_i64",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_rem_overflow_i64",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "proof_guard_rem_narrow_cast_i64",
+    "extra": true,
+    "kind": "proof_guard",
+    "expect_retained_tensor_divrem": true
   }
 ]

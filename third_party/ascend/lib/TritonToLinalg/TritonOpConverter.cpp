@@ -199,6 +199,11 @@ LogicalResult PreciseDivConverter::matchAndRewrite(
 LogicalResult
 SelectCanonicalizer::matchAndRewrite(arith::SelectOp op,
                                      PatternRewriter &rewriter) const {
+  // Segmented loads restore per-lane fallback values after a bounded transfer.
+  // Preserve their select: slice insertion can alias the transfer destination
+  // with the fallback tensor, exposing padding writes beyond the valid lanes.
+  if (op->hasAttr("tts.preserve_lane_fallback"))
+    return failure();
   auto loc = op.getLoc();
 
   // 0. Shortcut for scalars and bool type

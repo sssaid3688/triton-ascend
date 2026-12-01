@@ -24,6 +24,7 @@ def main():
   assert convert(output)==text,(case['name'],'non-idempotent')
   tensor_period=sum(bool(re.search(r'arith\.(?:divsi|remsi).*tensor<',line)) for line in text.splitlines())
   if case.get('expect_no_tensor_divrem'):assert tensor_period==0,case['name']
+  if case.get('expect_retained_tensor_divrem'):assert tensor_period>0,case['name']
   if 'expect_no_divrem' in case:assert bool(re.search(r'arith\.(?:divsi|remsi)',text))!=case['expect_no_divrem'],case['name']
   if 'expect_segmented' in case:assert bool(text.count('tts.segmented'))==case['expect_segmented'],case['name']
   results.append(dict(name=case['name'],status='pass',tensor_divrem=tensor_period))
