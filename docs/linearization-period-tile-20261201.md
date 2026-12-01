@@ -21,95 +21,97 @@ completed performance or correctness qualification.
 
 ## Validation status at this commit
 
-The current source snapshot is `period-tile-repair-20261201-r17`. Its identical
-source manifest compiled successfully for ARM (A2/A3) and x86 (A5):
-`f9b152806c2107fcaa3a0b6ce5ae8b2e4ab7ea230189e1d6b8b4b3a3f017d47e`. The ARM build was copied with hash verification into the
-isolated A2 candidate directory. Frozen sources and baseline binaries were
-not modified.
+The source snapshot is `period-tile-repair-20261201-r20`. ARM (A2/A3) and x86
+(A5) builds used the identical source manifest:
+`6db5e22d16e76bf8aad80847ee3ca51d569dea2603fe63d96e6b707a67abf64b`. Baseline binaries were not modified.
 
-**This is a development checkpoint with a known A3 numerical error, not an
-accepted release.** The source is published to preserve and reproduce the
-current work; cross-platform qualification remains incomplete.
+**This is a development checkpoint with known A3 failures, not an accepted
+release.** It is published at the user's request while the repair continues.
 
-Since r9, segmented loads restore elementwise `other` values with a select
-protected from downstream slice folding. Logical masks are reconstructed at
-the original shape rather than assembled through partial boolean slices.
-Range-proven fallback arithmetic may use i32; address widths are preserved.
-The current trial also permutes non-unit-stride fragment transfers while
-reconstructing pointer and mask axes explicitly. This trial has not eliminated
-the remaining A3 error.
+Since r17, the transpose trial has been replaced by a bounded-capacity scheme
+for rank-two segmented loads with non-unit inner strides. The inner carrier
+is rounded to a 32-byte block; the original extent remains in the actual load
+mask. Singleton mask axes are explicitly broadcast before intersecting this
+extent mask. An independent IR interpreter checks both values and active
+read addresses.
 
-| Check on this exact snapshot | Observed result |
+These loads mark the module with `tts.require_dense_segment_layout`. On A2/A3,
+the backend disables automatic storage alignment for that marked kernel to
+avoid repadding a dense deinterleave destination independently of its source.
+This setting applies to the affected kernel, not only an individual buffer.
+Unmarked kernels and the A5 backend keep their existing settings. This change
+fixed the earlier regression set in r19; the wider r20 sweep below still
+exposes unsupported or incorrect backend cases.
+
+| Check on this exact r20 snapshot | Observed result |
 | --- | --- |
-| Native pass checks | 169/169 passed and were idempotent; includes intentional conservative fallbacks |
-| Independent interpretation of transformed load IR | 36/36 value and active-read-address checks passed; input TTIR was captured by the r15 device suite |
-| A5 rectangle device suite, mixed SIMT/SIMD mode | 24/24 numerical and guard checks passed |
+| Native pass checks | 193/193 passed and were idempotent; includes intentional conservative fallbacks |
+| Independent transformed-load IR checks | 60/60 values and active-read-address checks passed (36 existing cases plus 24 new sweep cases) |
 | A5 generalized device suite, mixed SIMT/SIMD mode | 24/24 numerical and guard checks passed, including two intentional over-budget fallbacks |
-| A3 rectangle device suite, SIMD mode | All 24 compiled; 23 passed and case 15 produced a numerical error |
-| A3 full generalized device suite on r17 | Not yet run; diagnostic subsets with changed backend options are not qualification results |
-| A2 device suites on r17 | Not yet run |
+| A5 varying-tile sweep, mixed SIMT/SIMD mode | 24/24 numerical and guard checks passed |
+| A3 varying-tile sweep, SIMD mode | 6 passed; 6 numerical errors; 12 failures while compiling/running the backend |
+| A2 r20 device qualification | Pending |
+| A3 r20 rectangle and full generalized suites | Pending |
+| A5 r20 rectangle suite | Pending |
+| Final r20 performance qualification | Pending |
 
-The failing A3 case uses a 32x32 tile, remainder divisor 65, initial phase 49,
-stride 2, i64 address arithmetic, and elementwise fallback values. Its address
-is `256*r + (49 + 2*c) % 65`; the mask retains `r < 31`, `2 <= c < 30` and
-`(49 + 2*c) % 65 < 60`. The exact test is case 15 in
-`test_period_tile_rectangle_device.py`; 682 active lanes differed from the
-independent reference. Preserve this regression until the backend transfer
-issue is resolved.
+The wider sweep uses tile lengths 8, 16, 32 and 64, periods 30, 31, 63, 65,
+127 and 129, and strides 2, 3 and 5. It includes NaN, nonzero and elementwise
+fallback values, i32/i64 coordinates and unequal row/column extents.
+A3 numerical-error indices are 3, 4, 9, 10, 15 and 16; backend-failure indices
+are 7, 8, 12, 13, 14, 17, 18, 19, 20, 21, 22 and 23. The exact cases are in
+`test_period_tile_sweep_device.py`, with per-case outcomes in
+`linearization-period-tile-r20-validation.json`. Frontend or interpreter
+success does not override these device failures.
 
-These device counts measure correctness, not SIMD conversion rate. Absence of
-scalar loads on A5 is insufficient evidence of SIMD conversion in mixed mode.
-No performance claim is made for r17.
+These counts measure correctness, not SIMD conversion rate. Retaining an
+expression is not a successful structured conversion; absence of scalar loads
+on A5 alone does not establish SIMD conversion in mixed mode.
 
-Earlier r15 checks preserved 1,768 historical interpreter/address tests with
-1,186 structured conversions both before and after the change. Of 150 provably
-aligned cases, 147 had identical normalized IR and three had fewer slices;
-none gained branches, memory operations, slices or div/rem. These checks must
-be repeated for the final accepted revision.
-
-The initial repair's 512x128x128 GEMM recovered two 32x32 input transfers.
-Its measured adapter IR, lowered offline without modification, shows direct
-GM-to-L1 `hivm.hir.nd2nz` operations instead of scalar input reads and input
-workspace round trips. Initial four-operator pilots passed numerical and
-guard checks on A2, A3 and A5. Those results belong to the earlier revision
-and do not certify the current boundary extensions.
+For context only, the preceding r19 snapshot passed all 48 existing device
+checks on each of A2, A3 and A5. It also preserved 1,768 historical
+interpreter/address checks, with 1,186 structured conversions in both the
+frozen and candidate compilers. Among 150 provably aligned cases, 147 had
+identical normalized IR and three had fewer slices; none gained branches,
+memory operations, slices or div/rem. These results belong to r19 and must
+not be represented as completed r20 qualification. No final r20 speedup is
+claimed.
 
 ## Reproducing the regression suites
 
-After building this checkout with the required Ascend dependencies, run the
-native pass tests without initializing a device:
+Build this checkout with its required Ascend dependencies, then run the native
+pass checks without initializing a device:
 
 ```sh
 python third_party/ascend/unittest/test_period_tile_repair.py \
   --python-root "$PWD/python" --out /path/to/new-native-output
 ```
 
-The 169 fixtures cover typed quotient/remainder reconstruction, nonzero phases,
-loop domains, crossing rectangles, actual kernel TTIR, conservative store
-fallbacks, and negative/overflow/type-narrowing proof guards. Expected
-fallbacks are checked separately from successful transformations.
+The 193 fixtures cover typed quotient/remainder reconstruction, bounded loop
+phases, crossing rectangles, singleton masks, actual kernel TTIR, store
+fallbacks and negative/overflow/type-narrowing proof guards.
 
 For device checks, activate a compatible PyTorch/torch_npu/CANN environment,
-choose a free card through `ASCEND_RT_VISIBLE_DEVICES`, and use separate new
-output directories for each suite:
+select a free card through `ASCEND_RT_VISIBLE_DEVICES`, and use a new output
+directory for each suite:
 
 ```sh
 python third_party/ascend/unittest/test_period_tile_rectangle_device.py \
   --source "$PWD" --platform a3 --arm on --out /path/to/new-rectangle-output
 python third_party/ascend/unittest/test_period_tile_generalized_device.py \
   --source "$PWD" --platform a3 --arm on --out /path/to/new-generalized-output
+python third_party/ascend/unittest/test_period_tile_sweep_device.py \
+  --source "$PWD" --platform a3 --arm on --out /path/to/new-sweep-output
 ```
 
-Set `--platform` to `a2`, `a3` or `a5`. A5 uses mixed SIMT/SIMD mode; A2/A3
-use SIMD mode. `--arm off` disables `optimize_dynamic_offset` for the selected
-checkout, rather than disabling every structured pass or selecting an older
-compiler. The scripts check the loaded native-library hash, compare against
-independent NumPy references, check output guards, save TTIR/adapter IR, and
-exit nonzero if any case fails. The portable device entry points preserve the
-tested kernels and reference checks; their packaging has been syntax-checked
-but has not yet been rerun on the devices.
+Use `a2`, `a3` or `a5` for `--platform`. A5 uses mixed SIMT/SIMD mode; A2/A3
+use SIMD mode. `--arm off` disables `optimize_dynamic_offset` for this checkout;
+it neither selects an older compiler nor disables every structured pass.
+The scripts compare against independent NumPy references, check guards, save
+TTIR/adapter IR and exit nonzero on a failed case. The portable entry points
+have been syntax/CLI checked; the results above are from the internal runners
+using the same kernels and references, not a device rerun of the packaging.
 
 Arbitrary dynamic crossing phases, negative or potentially overflowing
 coordinates, ambiguous stores and combinations exceeding the segment budget
-remain outside the added static-rectangle path. A successful pass invocation
-or a preserved expression is not a successful structured conversion.
+remain outside the added static-rectangle path.

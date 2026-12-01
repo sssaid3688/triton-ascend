@@ -1190,5 +1190,149 @@
     "extra": true,
     "kind": "proof_guard",
     "expect_retained_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_000",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_001",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_002",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_003",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_004",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_005",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_006",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_007",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_008",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_009",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_010",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_011",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_012",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_013",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_014",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_015",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_016",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_017",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_018",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_019",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_020",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_021",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_022",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
+  },
+  {
+    "name": "real_boundary_sweep_023",
+    "extra": true,
+    "kind": "real_boundary_sweep",
+    "expect_no_tensor_divrem": true
   }
 ]

@@ -7,6 +7,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/BuiltinOps.h"
 #include "llvm/ADT/DenseMap.h"
 #include <optional>
 #include <type_traits>
@@ -475,36 +476,6 @@ Value normalizeLaneFallback(Value value, PatternRewriter &b,
   cache[value]=result;return result;
 }
 
-Value permuteRectangleMask(Value value, SmallVector<int> axes,
-                           ArrayRef<int64_t> shape, PatternRewriter &b,
-                           unsigned depth=0) {
-  if (!value || depth>32) return {};
-  if (auto constant=coordinateProof::constant(value))
-    return b.create<arith::ConstantOp>(value.getLoc(),DenseElementsAttr::get(
-        RankedTensorType::get(shape,b.getI1Type()),b.getBoolAttr(*constant!=0)));
-  auto *op=value.getDefiningOp();if (!op) return {};
-  if (auto expand=dyn_cast<triton::ExpandDimsOp>(op)) {
-    axes.erase(axes.begin()+expand.getAxis());
-    return permuteRectangleMask(expand.getSrc(),axes,shape,b,depth+1);
-  }
-  if (auto broadcast=dyn_cast<triton::BroadcastOp>(op))
-    return permuteRectangleMask(broadcast.getSrc(),axes,shape,b,depth+1);
-  if (auto trans=dyn_cast<triton::TransOp>(op)) {
-    auto input=axes;
-    for (unsigned i=0;i<axes.size();++i) input[trans.getOrder()[i]]=axes[i];
-    return permuteRectangleMask(trans.getSrc(),input,shape,b,depth+1);
-  }
-  if (auto both=dyn_cast<arith::AndIOp>(op)) {
-    Value a=permuteRectangleMask(both.getLhs(),axes,shape,b,depth+1);
-    Value c=permuteRectangleMask(both.getRhs(),axes,shape,b,depth+1);
-    if (!a || !c) return {};
-    return b.create<arith::AndIOp>(op->getLoc(),a,c);
-  }
-  if (isa<arith::CmpIOp>(op) && axes.size()==1)
-    return broadcastAxis(value,axes[0],shape,b,op->getLoc());
-  return {};
-}
-
 template<typename Op>
 LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   constexpr bool isLoad=std::is_same_v<Op,triton::LoadOp>;
@@ -522,7 +493,7 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   if (!plan.hasPartialPeriod || leaves<=1 || leaves>8) return failure();
   Block scratch;PatternRewriter b(rewriter.getContext());b.setInsertionPointToEnd(&scratch);
   Value result,assembledMask;
-  bool fullOther=false;
+  bool fullOther=false,requiresDenseSegmentLayout=false;
   if constexpr(isLoad) {
     result=b.create<tensor::EmptyOp>(op.getLoc(),type.getShape(),type.getElementType());
     bool scalarOther=!op.getOther() || bool(op.getOther().template getDefiningOp<triton::SplatOp>());
@@ -566,45 +537,54 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         // The downstream block load accepts scalar fallback values. Arbitrary
         // per-lane other is restored by select after the genuinely masked load;
         // its unobserved invalid lanes need no additional initialization.
-        // Expose a non-unit innermost GM stride as the outer transfer axis.
-        // The explicit inverse transpose separates transfer and consumer
-        // layouts; otherwise downstream deinterleave may inherit the padded
-        // consumer stride. The memory mask is transposed with the pointer.
-        SmallVector<int32_t> order;
-        bool transposeLoad=address && sizes.size()>=2 &&
-            address->strides.back()>1 && address->strides[sizes.size()-2]>0;
-        auto transpose=[&](Value value)->Value {
-          if (!value) return {};
-          auto input=cast<RankedTensorType>(value.getType());
-          SmallVector<int64_t> shape(input.getShape());
-          std::swap(shape[shape.size()-1],shape[shape.size()-2]);
-          return b.create<triton::TransOp>(op.getLoc(),
-              RankedTensorType::get(shape,input.getElementType()),value,order);
-        };
-        if (transposeLoad) {
-          for (unsigned i=0;i<sizes.size();++i) order.push_back(i);
-          std::swap(order[order.size()-1],order[order.size()-2]);
+        // A strided transfer may use one 32-byte DMA channel per element.
+        // Keep the dense destination row and the channel row proportional:
+        // rounding only one of them makes downstream deinterleave invalid.
+        // Capacity is extended by at most one 32-byte row block, and the
+        // original logical extent remains part of the real memory mask.
+        SmallVector<int64_t> capacity(sizes),zero(sizes.size(),0);
+        Value loadPtr=ptr,loadMask=mask,loadOther=other;
+        unsigned bits=type.getElementType().getIntOrFloatBitWidth();
+        bool strided=address && address->base && sizes.size()==2 &&
+            address->strides.back()>1;
+        if (strided && (bits==16 || bits==32)) {
+          requiresDenseSegmentLayout=true;
+          int64_t block=256/bits;
+          capacity.back()=((sizes.back()+block-1)/block)*block;
         }
-        Value loadPtr=ptr,loadMask=mask;
-        if (transposeLoad) {
-          auto permuted=*address;SmallVector<int64_t> shape;
-          SmallVector<int> maskAxes(order.size());
-          for (unsigned i=0;i<order.size();++i) {
-            shape.push_back(sizes[order[i]]);
-            permuted.strides[i]=address->strides[order[i]];maskAxes[order[i]]=i;
-          }
-          // Pointer transposes are not legal in the unstructured fallback.
-          // Construct the permuted affine address and one-axis masks directly.
-          loadPtr=materializeRectangleAddress(permuted,shape,b,op.getLoc());
+        if (capacity!=sizes) {
+          loadPtr=materializeRectangleAddress(*address,capacity,b,op.getLoc());
+          RectangleClone extend{sizes,zero,capacity,b};
           if (mask) {
-            loadMask=permuteRectangleMask(mask,maskAxes,shape,b);
-            if (!loadMask) return failure();
+            loadMask=extend.clone(mask,axes);if (!loadMask) return failure();
+            // An origin axis of length one remains a broadcast axis during
+            // cloning. Materialize that broadcast before intersecting it with
+            // the larger carrier's logical extent mask.
+            auto maskType=RankedTensorType::get(capacity,b.getI1Type());
+            if (loadMask.getType()!=maskType)
+              loadMask=b.create<triton::BroadcastOp>(op.getLoc(),maskType,loadMask);
+          }
+          Value bound=compareAxis(b,op.getLoc(),capacity.back(),{0,1},
+              {sizes.back(),0},arith::CmpIPredicate::slt);
+          bound=broadcastAxis(bound,capacity.size()-1,capacity,b,op.getLoc());
+          loadMask=loadMask?b.create<arith::AndIOp>(op.getLoc(),loadMask,bound):bound;
+          if (other) {
+            // scalarOther was established above; clone its original splat,
+            // not the already-extracted logical slice.
+            RectangleClone fallback{type.getShape(),starts,capacity,b};
+            loadOther=fallback.clone(op.getOther(),axes);
+            if (!loadOther) return failure();
           }
         }
-        auto load=b.create<triton::LoadOp>(op.getLoc(),loadPtr,loadMask,
-            transposeLoad?transpose(other):other,op.getCache(),op.getEvict(),op.getIsVolatile());
+        auto load=b.create<triton::LoadOp>(op.getLoc(),loadPtr,loadMask,loadOther,
+            op.getCache(),op.getEvict(),op.getIsVolatile());
         load->setAttr("tts.segmented",b.getUnitAttr());loaded=load.getResult();
-        if (transposeLoad) loaded=transpose(loaded);
+        if (capacity!=sizes) {
+          SmallVector<OpFoldResult> zeros(sizes.size(),b.getIndexAttr(0));
+          loaded=b.create<tensor::ExtractSliceOp>(op.getLoc(),
+              RankedTensorType::get(sizes,type.getElementType()),loaded,
+              zeros,sizesOFR,stridesOFR);
+        }
 
       }
       result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
@@ -650,6 +630,13 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
     result=select;
   }
   if constexpr(!isLoad) if (!addresses.empty() && !disjointStoreRectangles(addresses,leafShapes)) return failure();
+  // Publish the layout requirement only after every leaf has been validated.
+  // A2/A3 deinterleave requires a dense consumer and proportional row strides;
+  // automatic storage alignment can otherwise repad that consumer after the
+  // transfer has already been planned. Unsegmented/aligned kernels are unmarked.
+  if (requiresDenseSegmentLayout)
+    op->template getParentOfType<ModuleOp>()->setAttr(
+        "tts.require_dense_segment_layout",rewriter.getUnitAttr());
   while (!scratch.empty()) rewriter.moveOpBefore(&scratch.front(),op);
   if constexpr(isLoad) rewriter.replaceOp(op,result);
   else rewriter.eraseOp(op);

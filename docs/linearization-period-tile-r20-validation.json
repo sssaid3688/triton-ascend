@@ -1,0 +1,1462 @@
+{
+  "snapshot": "r20",
+  "source_manifest_sha256": "6db5e22d16e76bf8aad80847ee3ca51d569dea2603fe63d96e6b707a67abf64b",
+  "status": "development_checkpoint_with_known_A3_failures",
+  "native_checks_passed": 193,
+  "ir_value_address_checks_passed": 60,
+  "device_suites": {
+    "a3_sweep": {
+      "counts": {
+        "ok": 6,
+        "numeric_error": 6,
+        "failed": 12
+      },
+      "cases": [
+        {
+          "index": 0,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 1,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 2,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 3,
+          "status": "numeric_error",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 42
+        },
+        {
+          "index": 4,
+          "status": "numeric_error",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 90
+        },
+        {
+          "index": 5,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 6,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 7,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 30,
+            "store": false
+          }
+        },
+        {
+          "index": 8,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 62,
+            "store": false
+          }
+        },
+        {
+          "index": 9,
+          "status": "numeric_error",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 7
+        },
+        {
+          "index": 10,
+          "status": "numeric_error",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 210
+        },
+        {
+          "index": 11,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 12,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 29,
+            "store": false
+          }
+        },
+        {
+          "index": 13,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 30,
+            "store": false
+          }
+        },
+        {
+          "index": 14,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 62,
+            "store": false
+          }
+        },
+        {
+          "index": 15,
+          "status": "numeric_error",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 7
+        },
+        {
+          "index": 16,
+          "status": "numeric_error",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 450
+        },
+        {
+          "index": 17,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 128,
+            "store": false
+          }
+        },
+        {
+          "index": 18,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 29,
+            "store": false
+          }
+        },
+        {
+          "index": 19,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 30,
+            "store": false
+          }
+        },
+        {
+          "index": 20,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 62,
+            "store": false
+          }
+        },
+        {
+          "index": 21,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 64,
+            "store": false
+          }
+        },
+        {
+          "index": 22,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 126,
+            "store": false
+          }
+        },
+        {
+          "index": 23,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 128,
+            "store": false
+          }
+        }
+      ]
+    },
+    "a5_sweep": {
+      "counts": {
+        "ok": 24
+      },
+      "cases": [
+        {
+          "index": 0,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 1,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 2,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 3,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 4,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 5,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 6,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 7,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 8,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 9,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 10,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 11,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 12,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 13,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 14,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 15,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 16,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 17,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 18,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 19,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 20,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 21,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 22,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 23,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0
+        }
+      ]
+    },
+    "a5_generalized": {
+      "counts": {
+        "ok": 24
+      },
+      "cases": [
+        {
+          "index": 0,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 1,
+            "trans": false,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 1,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 1,
+            "trans": false,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 2,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 1,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 3,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 1,
+            "trans": true,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 4,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 2,
+            "trans": false,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 5,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 2,
+            "trans": false,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 6,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 2,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 7,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 2,
+            "trans": true,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 8,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 1,
+            "trans": false,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": true,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 9,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 2,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": true,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 10,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 2,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": true
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 11,
+          "status": "ok",
+          "case": {
+            "dtype": "float32",
+            "depth": 1,
+            "trans": false,
+            "D0": 7,
+            "D1": 7,
+            "S0": 6,
+            "S1": 6,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false,
+            "budget_fallback": true
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 12,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 1,
+            "trans": false,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 13,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 1,
+            "trans": false,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 14,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 1,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 15,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 1,
+            "trans": true,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 16,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 2,
+            "trans": false,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 17,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 2,
+            "trans": false,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 18,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 2,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 19,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 2,
+            "trans": true,
+            "D0": 65,
+            "D1": 30,
+            "S0": 49,
+            "S1": 14,
+            "K0": 2,
+            "K1": 3,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 20,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 1,
+            "trans": false,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": true,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 21,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 2,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": true,
+            "empty": false
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 22,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 2,
+            "trans": true,
+            "D0": 30,
+            "D1": 31,
+            "S0": 22,
+            "S1": 23,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": true
+          },
+          "bad_lanes": 0
+        },
+        {
+          "index": 23,
+          "status": "ok",
+          "case": {
+            "dtype": "float16",
+            "depth": 1,
+            "trans": false,
+            "D0": 7,
+            "D1": 7,
+            "S0": 6,
+            "S1": 6,
+            "K0": 1,
+            "K1": 1,
+            "T0": 16,
+            "T1": 16,
+            "store": false,
+            "empty": false,
+            "budget_fallback": true
+          },
+          "bad_lanes": 0
+        }
+      ]
+    }
+  }
+}

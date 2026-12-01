@@ -798,6 +798,12 @@ def linalg_to_bin_enable_npu_compile_A2_A3(linalg: str, metadata, opt):
             ]
 
         storage_align = metadata["storage_align"]
+        # Segmented non-unit-stride transfers explicitly preserve a dense
+        # consumer row and its 32-byte channel capacity. Repadding the consumer
+        # breaks the A2/A3 deinterleave stride contract. Scope this requirement
+        # to marked kernels; aligned kernels and the A5 pipeline keep defaults.
+        if re.search(r'\btts\.require_dense_segment_layout\b', linalg):
+            storage_align = False
         if storage_align is not None:
             _compile_option_list += [
                 f"--enable-hivm-auto-storage-align={storage_align}",
