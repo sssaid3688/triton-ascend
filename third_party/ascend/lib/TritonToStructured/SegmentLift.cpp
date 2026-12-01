@@ -493,13 +493,13 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
   if (!plan.hasPartialPeriod || leaves<=1 || leaves>8) return failure();
   Block scratch;PatternRewriter b(rewriter.getContext());b.setInsertionPointToEnd(&scratch);
   Value result,assembledMask;
+  SmallVector<Value> loadedPieces;
   bool fullOther=false,requiresDenseSegmentLayout=false;
   if constexpr(isLoad) {
-    result=b.create<tensor::EmptyOp>(op.getLoc(),type.getShape(),type.getElementType());
-    bool scalarOther=!op.getOther() || bool(op.getOther().template getDefiningOp<triton::SplatOp>());
-    if (auto constant=op.getOther()?op.getOther().template getDefiningOp<arith::ConstantOp>():arith::ConstantOp())
-      if (auto dense=dyn_cast<DenseElementsAttr>(constant.getValue())) scalarOther=dense.isSplat();
-    fullOther=op.getMask() && !scalarOther;
+    // Restore every observable fallback after joining the disjoint pieces.
+    // Filling individual carriers couples the masked transfer layout to
+    // subsequent slice assembly and initializes invisible padding repeatedly.
+    fullOther=bool(op.getMask()) && bool(op.getOther());
   }
   SmallVector<RectangleAddress> addresses;
   SmallVector<SmallVector<int64_t>> leafShapes;
@@ -532,11 +532,19 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         RankedTensorType::get(sizes,type.getElementType()),op.getOther(),offsetsOFR,sizesOFR,stridesOFR);
       Value loaded;
       auto valid=mask?coordinateProof::constant(mask):std::optional<int64_t>();
-      if (valid && !*valid) loaded=other?other:b.create<tensor::EmptyOp>(op.getLoc(),sizes,type.getElementType());
+      if (valid && !*valid) {
+        // No memory operation is emitted for a wholly inactive piece. Use its
+        // observable fallback directly: an empty carrier would otherwise be
+        // read by concat before any write, even when the final select masks it.
+        if (!other && op.getOther())
+          other=b.create<tensor::ExtractSliceOp>(op.getLoc(),
+              RankedTensorType::get(sizes,type.getElementType()),op.getOther(),
+              offsetsOFR,sizesOFR,stridesOFR);
+        loaded=other?other:b.create<tensor::EmptyOp>(op.getLoc(),sizes,type.getElementType());
+      }
       else {
-        // The downstream block load accepts scalar fallback values. Arbitrary
-        // per-lane other is restored by select after the genuinely masked load;
-        // its unobserved invalid lanes need no additional initialization.
+        // Keep the real memory mask; restore fallback values after joining.
+        // Invalid carrier lanes are not observable and need no initialization.
         // A strided transfer may use one 32-byte DMA channel per element.
         // Keep the dense destination row and the channel row proportional:
         // rounding only one of them makes downstream deinterleave invalid.
@@ -569,8 +577,7 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
           bound=broadcastAxis(bound,capacity.size()-1,capacity,b,op.getLoc());
           loadMask=loadMask?b.create<arith::AndIOp>(op.getLoc(),loadMask,bound):bound;
           if (other) {
-            // scalarOther was established above; clone its original splat,
-            // not the already-extracted logical slice.
+            // Clone the original fallback, not an extracted logical slice.
             RectangleClone fallback{type.getShape(),starts,capacity,b};
             loadOther=fallback.clone(op.getOther(),axes);
             if (!loadOther) return failure();
@@ -579,7 +586,20 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         auto load=b.create<triton::LoadOp>(op.getLoc(),loadPtr,loadMask,loadOther,
             op.getCache(),op.getEvict(),op.getIsVolatile());
         load->setAttr("tts.segmented",b.getUnitAttr());loaded=load.getResult();
-        if (capacity!=sizes) {
+        if (strided && (bits==16 || bits==32)) {
+          // Materialize lane recovery separately from the DMA carrier. A
+          // subview lets the following unaligned concat/transpose repad the
+          // deinterleave destination itself, breaking its row-stride contract.
+          // This gather is over the local result, never over global pointers.
+          Value indices=b.create<triton::MakeRangeOp>(op.getLoc(),
+              RankedTensorType::get({sizes.back()},b.getI32Type()),0,sizes.back());
+          indices=broadcastAxis(indices,sizes.size()-1,sizes,b,op.getLoc());
+          OperationState gather(op.getLoc(),triton::GatherOp::getOperationName());
+          gather.addOperands({loaded,indices});
+          gather.addTypes(RankedTensorType::get(sizes,type.getElementType()));
+          gather.addAttribute("axis",b.getI32IntegerAttr(sizes.size()-1));
+          loaded=b.create(gather)->getResult(0);
+        } else if (capacity!=sizes) {
           SmallVector<OpFoldResult> zeros(sizes.size(),b.getIndexAttr(0));
           loaded=b.create<tensor::ExtractSliceOp>(op.getLoc(),
               RankedTensorType::get(sizes,type.getElementType()),loaded,
@@ -587,7 +607,7 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         }
 
       }
-      result=b.create<tensor::InsertSliceOp>(op.getLoc(),loaded,result,offsetsOFR,sizesOFR,stridesOFR);
+      loadedPieces.push_back(loaded);
       if (fullOther) {
         // Recreate validity in original lane coordinates. Avoid inserting
         // non-byte-aligned i1 slices: downstream mask packing is not ordinary
@@ -595,6 +615,9 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
         SmallVector<int64_t> origin;for (int64_t start:starts) origin.push_back(-start);
         RectangleClone lift{sizes,origin,type.getShape(),b};
         Value piece=lift.clone(mask,axes);if (!piece) return failure();
+        auto fullMaskType=RankedTensorType::get(type.getShape(),b.getI1Type());
+        if (piece.getType()!=fullMaskType)
+          piece=b.create<triton::BroadcastOp>(op.getLoc(),fullMaskType,piece);
         for (unsigned axis=0;axis<starts.size();++axis) {
           if (!starts[axis] && sizes[axis]==type.getDimSize(axis)) continue;
           auto constrain=[&](int64_t bound,arith::CmpIPredicate predicate) {
@@ -618,6 +641,30 @@ LogicalResult splitRectangle(Op op, PatternRewriter &rewriter) {
       auto store=b.create<triton::StoreOp>(op.getLoc(),ptr,value,mask,op.getBoundaryCheck(),op.getCache(),op.getEvict());
       store->setAttr("tts.segmented",b.getUnitAttr());
     }
+  }
+  if constexpr(isLoad) {
+    // The cut product covers the original tensor exactly. Join complete
+    // partitions once per axis instead of overwriting an empty full tile:
+    // that overwrite chain can make downstream concat recovery read portions
+    // of an intermediate tensor which have not yet been populated.
+    // Leaves are enumerated with axis zero varying fastest.
+    for (unsigned axis=0;axis<cuts.size();++axis) {
+      unsigned count=cuts[axis].size()-1;
+      if (count==1) continue;
+      SmallVector<Value> joined;
+      for (unsigned start=0;start<loadedPieces.size();start+=count) {
+        auto inputs=ArrayRef<Value>(loadedPieces).slice(start,count);
+        auto partType=cast<RankedTensorType>(inputs.front().getType());
+        SmallVector<int64_t> shape(partType.getShape());
+        shape[axis]=type.getDimSize(axis);
+        joined.push_back(b.create<tensor::ConcatOp>(op.getLoc(),
+            RankedTensorType::get(shape,type.getElementType()),axis,inputs));
+      }
+      loadedPieces=std::move(joined);
+    }
+    if (loadedPieces.size()!=1 || loadedPieces.front().getType()!=type)
+      return failure();
+    result=loadedPieces.front();
   }
   if constexpr(isLoad) if (fullOther) {
     // Preserve the original fallback computation and select once after lane

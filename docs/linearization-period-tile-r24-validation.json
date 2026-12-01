@@ -1,0 +1,1588 @@
+{
+  "snapshot": "r24",
+  "status": "experimental_checkpoint_with_known_A3_device_fault",
+  "source_manifest_sha256": "fff238594a5f4e70fab7e0f93f9606577938e3aba3f9ad5f60bb7a780bd84b03",
+  "builds": {
+    "a3": {
+      "source_sha256": "fff238594a5f4e70fab7e0f93f9606577938e3aba3f9ad5f60bb7a780bd84b03",
+      "native_sha256": "4ae5ebd2d5b9e25480150e580a1f23faca473f5e8fd82a4e75b8ed7311d2f75a",
+      "baseline_native_unchanged": true
+    },
+    "a5": {
+      "source_sha256": "fff238594a5f4e70fab7e0f93f9606577938e3aba3f9ad5f60bb7a780bd84b03",
+      "native_sha256": "1e9abcc9c7d362913c30670027be5d3b467592daafca664e5f695448b733ba30",
+      "baseline_native_unchanged": true
+    },
+    "a2": {
+      "source_sha256": "fff238594a5f4e70fab7e0f93f9606577938e3aba3f9ad5f60bb7a780bd84b03",
+      "native_sha256": "4ae5ebd2d5b9e25480150e580a1f23faca473f5e8fd82a4e75b8ed7311d2f75a",
+      "ported_from": "a3",
+      "baseline_unchanged": true
+    }
+  },
+  "native_checks_passed": 193,
+  "native_checks_idempotent": 193,
+  "ir_value_address_checks_passed": 24,
+  "device_suites": {
+    "a3_sweep": {
+      "raw_counts": {
+        "ok": 4,
+        "failed": 20
+      },
+      "cases": [
+        {
+          "index": 0,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "9f1ee1cc4f2c208c69e3820d145be3d07961001eb3596ab36a17fb0531ea92bb",
+          "ttadapter_sha256": "cbd7f649a728f8d8f400ee1570b3ea75916cebf831888c793712ac083a819b05",
+          "interpretation": "passed"
+        },
+        {
+          "index": 1,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "8bee04346bf2a7d61579ce3aab4dbb2ae4a8a5d1fc3646eb144f57dcdc3957a3",
+          "ttadapter_sha256": "fad1beb41c1d00f0ecdf4cb1917750b5660d269015768e8bea3c06c2672a2c2b",
+          "interpretation": "passed"
+        },
+        {
+          "index": 2,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "bba160fe81c507fca24bd5161836313a853ae7d7fcac5764b59a730c32b1d141",
+          "ttadapter_sha256": "0aeb9b21b6ac5bdfae3a7cead010d704cac9c0ba8d8589f601c4ac979e146689",
+          "interpretation": "passed"
+        },
+        {
+          "index": 3,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "cec0366045687c4450a4961b4737fbdf10e30877a0ccd5b427c98a676bafba74",
+          "ttadapter_sha256": "da1da28d02fdca83e82adbbf7b7a6a7fcfd13afd5c3399d0a747c39a4e251a9e",
+          "interpretation": "passed"
+        },
+        {
+          "index": 4,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 126,
+            "store": false
+          },
+          "ttir_sha256": "09a91beeead6b5c35d1abd6f659cf6aee28f5c441513cb32bcf6e487b278609d",
+          "ttadapter_sha256": "5165d360ed56ed3748463fafb4f97070ab4eb899332a7e969fd2a2f0a4f5a885",
+          "interpretation": "first_device_fault_507035"
+        },
+        {
+          "index": 5,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 128,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 6,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 29,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 7,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 30,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 8,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 62,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 9,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 64,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 10,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 126,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 11,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 128,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 12,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 29,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 13,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 30,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 14,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 62,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 15,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 64,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 16,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 126,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 17,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 128,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 18,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 29,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 19,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 30,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 20,
+          "status": "failed",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 62,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 21,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 64,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 22,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 126,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        },
+        {
+          "index": 23,
+          "status": "failed",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 128,
+            "store": false
+          },
+          "interpretation": "failed_after_device_fault_not_independently_qualified"
+        }
+      ],
+      "note": "Indices 0-3 passed. Index 4 compiled, then reported vector-core execution error 507035 and invalid-GM-address diagnostic. Indices 5-23 failed in the same faulted process; they are not 19 independent kernel regressions."
+    },
+    "a5_sweep": {
+      "raw_counts": {
+        "ok": 24
+      },
+      "cases": [
+        {
+          "index": 0,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "01e4938d808d69f8e3411445b38240f0962730643442cc52e05d9381fae1351e",
+          "ttadapter_sha256": "052af70cb30b56775fe80e9d62dcbd0c1af982412bcd62ac40b4a6bf4f5f3c25"
+        },
+        {
+          "index": 1,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "d2b0b869e3d6f9d42b508c4020f7b07ccdb783cc6d379514e763a20d90061dde",
+          "ttadapter_sha256": "9edc39f880b5ce76210ddf29d7de25fab79db2a9da756c91b965327c50e95416"
+        },
+        {
+          "index": 2,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "cf2363fcc58fa51f7c171aeb32d7fad7da683c82cbc65fa2f7693b6905203b6a",
+          "ttadapter_sha256": "5ec14318f1774470b14a4e0b68b5e72e7e8882414fd64d6c6b95b7b5ff35135e"
+        },
+        {
+          "index": 3,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 8,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "118fb8a8dc1ce545125992236f7a9840a79083863d56638761dcb4001dfdd8a5",
+          "ttadapter_sha256": "10f53db6dba4269f3990e88b65ba256507a0507b6846a51996a76d60ae7003d6"
+        },
+        {
+          "index": 4,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 8,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 7,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "6878dcd1abcdf737d3517a51cfeecce0ae6bb8e598039cc3ba2eec6c6b3ddb8f",
+          "ttadapter_sha256": "ba402a7acc7f32554392e2dfc2bd95deb2c18bd01cc9fda454852e21330c11e1"
+        },
+        {
+          "index": 5,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 8,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 7,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "6c813a7b63c2e982b55b8a801b73bbe6d4ed4d8ea2843849d10cfe414a90efe5",
+          "ttadapter_sha256": "fdc1fe9577945fa9646ca7ee8b7f86f228e359dc474270796d6ecc106aad955d"
+        },
+        {
+          "index": 6,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "e6a57b03bcd6de8fbbafb226e3b95784c2c16c3de76868af17235eb45675bf2f",
+          "ttadapter_sha256": "0a970cb5eb819828ab23f538c57e428f99249c6457d79377655b7d22c861c4b1"
+        },
+        {
+          "index": 7,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "1fe4acc7f5e7ca3692882a4940b38ac1be21d2e41a1516c6e3e54f28c147b07e",
+          "ttadapter_sha256": "b91ab39eca2edd4cdb6936ec862e166ff0641afa3a4a92dcc55d0b8a0b42d794"
+        },
+        {
+          "index": 8,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "aff6d524978ef668190a7c6bbd2fbb546c47919f8345c75fbb456fe682dd98f6",
+          "ttadapter_sha256": "cfc10eae3371e2e838746dc606222a560e0dc07cd0f496b0015840f9a87fe8ad"
+        },
+        {
+          "index": 9,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 16,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "696af9f5b062e2f0ade62eafaf76fb406a119573dc92f13193880cb147b6f8f1",
+          "ttadapter_sha256": "bfea16fe59386012ea7eff605892c628bb1172d089cb2633bfdfb25aa6ea1288"
+        },
+        {
+          "index": 10,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 16,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 15,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "b7d09cf7c62329af89f4663a7678e76c39cafefa11906691dd532363ee68f14b",
+          "ttadapter_sha256": "453972e6a293874e31d0ff2b76dcadcd31a887724c85625cb89916a36f94aaf9"
+        },
+        {
+          "index": 11,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 16,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 15,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "ca9c8367d70e63bb82cf1784abf61ec84c08f44e8d301e10773ded07d725ef2b",
+          "ttadapter_sha256": "eba5740c179f2a67d73ff51ee7f670593a909add07d048f791b5045e938b2a30"
+        },
+        {
+          "index": 12,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "115dd7a5e9bb0fb44819d410449cb9db78ff0e059ec7b7399766eb7f9112cea5",
+          "ttadapter_sha256": "b05d863810cf1a36fd135f5a6c46de1ac402052f0781269952cf7691e3fe4b8a"
+        },
+        {
+          "index": 13,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "a957456658228fa3f054361f43dc6972cd653bdd8d5d8722e41b5d541b1b53ea",
+          "ttadapter_sha256": "fd66dd42197dbc5645b0b462872fb1e8e044178753b37868889d1a0ecab0f9df"
+        },
+        {
+          "index": 14,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "a668ea24e662711d475a209e14bcb0eb2f4a597f7d54972fdb415cfca7572d31",
+          "ttadapter_sha256": "093d1e935c3f0f95bd5b1737b1f1ff68863caaf2e38ffda9386416cefe6b22f5"
+        },
+        {
+          "index": 15,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 32,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "a840aaa3f6a8969dd6e7de91572f8382239eb031c018f81fa4634fb24089ea5f",
+          "ttadapter_sha256": "515808e13d61cdb38c1dda394e0f863098c787a23c3c5d1eaf09e1cd25174951"
+        },
+        {
+          "index": 16,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 32,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "f4e92b55e503b70e703f3b05ffae3fe55c9d25beafcdac09c1f2e8d520a8be79",
+          "ttadapter_sha256": "cdb0f73464258e8a82c50606c979ac3f439a5f2be0a5865b009663f5e4e57e40"
+        },
+        {
+          "index": 17,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 32,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "7e76a0daaff9288f1dbcbf19f4b6a687c20aee3747dd769e708814f6351cf23f",
+          "ttadapter_sha256": "2580ea8cd990b1b4a7a16540ea33f28ccb5dc843920c80d08722949a9e5f4a34"
+        },
+        {
+          "index": 18,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 29,
+            "K": 2,
+            "other": 0,
+            "bits": 32,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "8c78404d5d8e071d4ea880398d44d5bd07e8022d7f1c38561bdf5f078d57f84f",
+          "ttadapter_sha256": "473c424eecec75ccf1e395e8e1ede3eed13656a3327c1bae33bef2afcb0b28d2"
+        },
+        {
+          "index": 19,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 31,
+            "S": 28,
+            "K": 3,
+            "other": 1,
+            "bits": 64,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 30,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "63b5f141fdea5ff1f08676af24cb6499dd7ecd8362150830326069ae00d4fab8",
+          "ttadapter_sha256": "e92da9bf65c2acc3844fdda9ef01301069b6a09069263f5bf7d9c2bce649637c"
+        },
+        {
+          "index": 20,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 63,
+            "S": 56,
+            "K": 5,
+            "other": 2,
+            "bits": 32,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 62,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "d5faa5d6a8757950a6a8fba4540fba0d030d8d420285b4e982277ee35cc91f35",
+          "ttadapter_sha256": "9527ec6af256b0a7bcdca827ddec1a7a6235403021dc0e1023bbd9dfb785c13a"
+        },
+        {
+          "index": 21,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 64,
+            "K": 2,
+            "other": 0,
+            "bits": 64,
+            "rows": 8,
+            "tile": 64,
+            "validR": 7,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 64,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "a1b5108ab2c3c5ef59ec9c18482b0aaacc6af35bc67e966cb9a43a5e57e3a6f1",
+          "ttadapter_sha256": "cc27a7462621632cf9601be81766b0489d767cf6f04b4ceb8dc854025fddcf61"
+        },
+        {
+          "index": 22,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 127,
+            "S": 124,
+            "K": 3,
+            "other": 1,
+            "bits": 32,
+            "rows": 16,
+            "tile": 64,
+            "validR": 15,
+            "lowC": 0,
+            "validC": 63,
+            "cap": 126,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "f006deb16292724eda138c495fa6210fe25a75e8c623b9bac79cb0065591cf81",
+          "ttadapter_sha256": "81d7b86308977b1df526e140b27d6b86123ae47eb067fd6ae0cfc3ce07a8c84d"
+        },
+        {
+          "index": 23,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 122,
+            "K": 5,
+            "other": 2,
+            "bits": 64,
+            "rows": 32,
+            "tile": 64,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 63,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "6a0b6649fd00c4a8e8d33a16000b641a847b8261f441f24fa653ad0a54d0eae5",
+          "ttadapter_sha256": "df1aade9e7538c594b57745d0ad24547872bd346e8835fc73591bc686e2d9330"
+        }
+      ]
+    },
+    "a5_rectangle": {
+      "raw_counts": {
+        "ok": 24
+      },
+      "cases": [
+        {
+          "index": 0,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 32,
+            "lowC": 0,
+            "validC": 32,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "32b15ed9739fcac5fad3f3107ccf285380ec201c113c5ae096ee3f3679e901db",
+          "ttadapter_sha256": "edbe0c42b8c8ffb8a8254cde9f9ae2231bcde09aa632a0d7df091e4f8a50b236"
+        },
+        {
+          "index": 1,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 1,
+            "bits": 64,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 120,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "dfca82c5b2ce7466f9e7f589d341fd3b56d847d60ce098a33e61c6b4ec8aa132",
+          "ttadapter_sha256": "53ab9c44616413c43370938861f44636387ea44bae9fbc3fba54429f1f8952a4"
+        },
+        {
+          "index": 2,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 2,
+            "bits": 32,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "57a419abade72486bf4843115d95b5326995174bcc6859ecf8b06d1f0df14aa4",
+          "ttadapter_sha256": "c992afc07ec79cc9dc240641d57110477b79c4402d13ed50d0f063fbaad9e117"
+        },
+        {
+          "index": 3,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 30,
+            "S": 14,
+            "K": 1,
+            "other": 2,
+            "bits": 32,
+            "validR": 30,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "776af30716c1509a381ff635bc6f9c10bbdc8f0667a729d79bcaaef5237b421c",
+          "ttadapter_sha256": "68d0054972851a0b1912b7b159d13c3db5ba5f11fcb2310cea03d46d7a6341aa"
+        },
+        {
+          "index": 4,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 129,
+            "S": 113,
+            "K": 1,
+            "other": 0,
+            "bits": 64,
+            "validR": 32,
+            "lowC": 0,
+            "validC": 32,
+            "cap": 129,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "0645f188fd22e84ab9ad08e9abececf560dcdd726c41eb1a560353d4eac0a30a",
+          "ttadapter_sha256": "edbe0c42b8c8ffb8a8254cde9f9ae2231bcde09aa632a0d7df091e4f8a50b236"
+        },
+        {
+          "index": 5,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 1,
+            "bits": 32,
+            "validR": 0,
+            "lowC": 0,
+            "validC": 32,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "88181ed44686b33e49ebf275cab34691c007726a051fd59eea1deb5df1954049",
+          "ttadapter_sha256": "66b5f8f29fb36fe4e55d9127e79573732a00728e04f62851ee594767ee95c079"
+        },
+        {
+          "index": 6,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 2,
+            "bits": 32,
+            "validR": 1,
+            "lowC": 16,
+            "validC": 17,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "1ef7b9e464a94711e63c88a3ead31ae2f08152ce41c1907f1fa4a911401dc0af",
+          "ttadapter_sha256": "61a0ef28f5ac60922066206b89facf14b79189486cb36eb7e1b8277aa5362e17"
+        },
+        {
+          "index": 7,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 65,
+            "S": 49,
+            "K": 2,
+            "other": 2,
+            "bits": 64,
+            "validR": 31,
+            "lowC": 2,
+            "validC": 30,
+            "cap": 60,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "440c62fcdea3f49ece150670498e1657fb7e81e7574d067c0dec4ca779908d38",
+          "ttadapter_sha256": "c16ab8d8e01a50997cd1028b8f65f67ac356d0e6fab2fd7b50f3fc5fc03bd42b"
+        },
+        {
+          "index": 8,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 32,
+            "lowC": 0,
+            "validC": 32,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "6a9812e7642585369284da0f4ab90108d889f0d234299cb50903988839317c71",
+          "ttadapter_sha256": "6e13a13c373ecf0c897411c1d6c3e9b79c2392e08a3fb84aa92de6a21870d2c1"
+        },
+        {
+          "index": 9,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 1,
+            "bits": 64,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 120,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "377fe5c75e2c9870a2946d5c9b0071dab429493f57ef1b13466807db779ac78f",
+          "ttadapter_sha256": "98c4e7a2445bfeab3852f428db0b62487dd065205b225a17cc757f1f2663951f"
+        },
+        {
+          "index": 10,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 2,
+            "bits": 32,
+            "validR": 31,
+            "lowC": 1,
+            "validC": 31,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "50383c566eb6dd2ba687fee26bb9babf7927d66dae22264008ca364887541d78",
+          "ttadapter_sha256": "c055f0dbca00570d25f95ec259e21e45f005826cc9ab764dad5753c402c931e4"
+        },
+        {
+          "index": 11,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 30,
+            "S": 14,
+            "K": 1,
+            "other": 2,
+            "bits": 32,
+            "validR": 30,
+            "lowC": 0,
+            "validC": 31,
+            "cap": 29,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "0cce97b7a2f3ff9e2c57be63072a82f82b585946db233958281b080881761988",
+          "ttadapter_sha256": "18de9b692adf432f38f1900751b538a98da781082b6b1b462cf6498a700f4b1a"
+        },
+        {
+          "index": 12,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 113,
+            "K": 1,
+            "other": 0,
+            "bits": 64,
+            "validR": 32,
+            "lowC": 0,
+            "validC": 32,
+            "cap": 129,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "9da8aa5622c2f3d91d7223b55b8b020fc3c1ee36d5dca57d356114c1a541d28a",
+          "ttadapter_sha256": "e6de1dcd7987d9ad27b108dbd358eac52dd65363e29950d774b1242ebf290e35"
+        },
+        {
+          "index": 13,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 1,
+            "bits": 32,
+            "validR": 0,
+            "lowC": 0,
+            "validC": 32,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "28dee64fa9dd277da73b3cfd1fe6d961b525bff18b592409e4ebe6c8053a5b8d",
+          "ttadapter_sha256": "66b5f8f29fb36fe4e55d9127e79573732a00728e04f62851ee594767ee95c079"
+        },
+        {
+          "index": 14,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 2,
+            "bits": 32,
+            "validR": 1,
+            "lowC": 16,
+            "validC": 17,
+            "cap": 128,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "4e83481017af89b470b959476f28ce2f0a153da02a4c55805997ad76346e16fe",
+          "ttadapter_sha256": "f92e2ca365a886c20f4861ef1e4eb47fa688a62680b579ae660d67b15c3afb75"
+        },
+        {
+          "index": 15,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 65,
+            "S": 49,
+            "K": 2,
+            "other": 2,
+            "bits": 64,
+            "validR": 31,
+            "lowC": 2,
+            "validC": 30,
+            "cap": 60,
+            "store": false
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "a1618d2d99d88511310692f2f3c8f05d6dcfd3b9161700e8614dc99acc5d8b50",
+          "ttadapter_sha256": "56b12928a0017c8b82c6879f59a11dc147fdbf27b334ff36cd7500ad6cb77279"
+        },
+        {
+          "index": 16,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 128,
+            "store": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "9ae9f665c01d1eecb8ea5e9f6409fdb27a9b455f49818cb0b00488402c7335d9",
+          "ttadapter_sha256": "b45ee60cda88a3157fd2e39b2528e67d92fc3c7d410c6e38dd83310c52b75d15"
+        },
+        {
+          "index": 17,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 129,
+            "S": 113,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 129,
+            "store": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "9836118befcbba14042a8a693324901dbc227054fb2a22381566329d0f5ef42b",
+          "ttadapter_sha256": "b45ee60cda88a3157fd2e39b2528e67d92fc3c7d410c6e38dd83310c52b75d15"
+        },
+        {
+          "index": 18,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "D": 64,
+            "S": 48,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 64,
+            "store": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "b2bfefa372ab9f130269df739b7ddb970900693bac4bbbdf92ffb9d3f21a36d8",
+          "ttadapter_sha256": "b45ee60cda88a3157fd2e39b2528e67d92fc3c7d410c6e38dd83310c52b75d15"
+        },
+        {
+          "index": 19,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 128,
+            "S": 112,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 128,
+            "store": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "17400bdbb22ea1b6b924cb8c9f57cb2b0546aee45c8eb3570042a91c4cf49948",
+          "ttadapter_sha256": "c54c65b3f15b161f7c925524f4577ac1095a7cecd6d0592da00b4ae7b557faa4"
+        },
+        {
+          "index": 20,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 129,
+            "S": 113,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 129,
+            "store": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "73cfd3d90578d0e0b4e3befd7df956bc1b9af46e0fb8c2963e1091127a613e3c",
+          "ttadapter_sha256": "06f6cb9996f7c778c8eb87e815e15c5e2ac1e37ac75963da592a59eb42e6cdc4"
+        },
+        {
+          "index": 21,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "D": 64,
+            "S": 48,
+            "K": 1,
+            "other": 0,
+            "bits": 32,
+            "validR": 29,
+            "lowC": 3,
+            "validC": 27,
+            "cap": 64,
+            "store": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "157d41a0002b465adee74c640f6bfe30eedfcaaef78ce7f7c8b53ed9ee292dd1",
+          "ttadapter_sha256": "7ed71727592d0e4d4fb09219c127e4d6a5684f31b4253046d28c78bd2efb25a8"
+        },
+        {
+          "index": 22,
+          "status": "ok",
+          "case": {
+            "kind": 0,
+            "loop": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "2af8904adec783958431255944981fa9324ec05abdc6bd60134651b0b4018480",
+          "ttadapter_sha256": "cbb66d10db0bf2e2f0e48f74e68d0d405ba28a4df948aa2699a54d0f6a1534b0"
+        },
+        {
+          "index": 23,
+          "status": "ok",
+          "case": {
+            "kind": 1,
+            "loop": true
+          },
+          "bad_lanes": 0,
+          "guard_ok": true,
+          "ttir_sha256": "cf08f054225c65143daaaa609140ad6525e9496da1e3f5a4f531cba8f17cfa2f",
+          "ttadapter_sha256": "27cf872381dad25cd02e9dc2accdce28e5961d3f637b11195d43ea72a0b0e48f"
+        }
+      ]
+    }
+  },
+  "final_performance_qualification": "pending"
+}
