@@ -8,6 +8,7 @@
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Matchers.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/Support/MathExtras.h"
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -151,18 +152,22 @@ Linear linear(E e) {
       off = b.offset;
     else
       off = binary(e->kind, a.offset, b.offset, e->type);
-    return {off,
-            e->kind == Expr::Add ? a.stride + b.stride : a.stride - b.stride,
-            true};
+    int64_t stride;
+    if (e->kind == Expr::Add
+            ? llvm::AddOverflow(a.stride, b.stride, stride)
+            : llvm::SubOverflow(a.stride, b.stride, stride))
+      return {};
+    return {off, stride, true};
   }
   if (e->kind == Expr::Mul) {
     auto ac = staticValue(e->lhs), bc = staticValue(e->rhs);
-    if (ac)
+    int64_t stride;
+    if (ac && !llvm::MulOverflow(*ac, b.stride, stride))
       return {binary(Expr::Mul, constant(*ac, e->type), b.offset, e->type),
-              *ac * b.stride, true};
-    if (bc)
+              stride, true};
+    if (bc && !llvm::MulOverflow(*bc, a.stride, stride))
       return {binary(Expr::Mul, a.offset, constant(*bc, e->type), e->type),
-              *bc * a.stride, true};
+              stride, true};
   }
   return {};
 }
@@ -900,8 +905,8 @@ Value restoredMask(Value carrier, Emitter &em, PatternRewriter &b,
   return b.create<arith::CmpIOp>(loc, arith::CmpIPredicate::ne, carrier, zeros);
 }
 
-bool storeInjective(E e, int64_t divisor, int64_t stride, int64_t period) {
-  // Conservative affine proof: positive inner stride and disjoint row spans.
+// Coefficients of the lane, quotient and remainder, in that order.
+std::optional<std::array<int64_t, 3>> laneDivRemCoefficients(E e) {
   std::function<std::optional<std::array<int64_t, 3>>(E)> coeff =
       [&](E n) -> std::optional<std::array<int64_t, 3>> {
     if (scalarOnly(n))
@@ -918,8 +923,12 @@ bool storeInjective(E e, int64_t divisor, int64_t stride, int64_t period) {
     if (!a || !b)
       return {};
     if (n->kind == Expr::Add || n->kind == Expr::Sub) {
-      for (unsigned j = 0; j < 3; ++j)
-        (*a)[j] += n->kind == Expr::Add ? (*b)[j] : -(*b)[j];
+      for (unsigned j = 0; j < 3; ++j) {
+        int64_t &v = (*a)[j];
+        if (n->kind == Expr::Add ? llvm::AddOverflow(v, (*b)[j], v)
+                                 : llvm::SubOverflow(v, (*b)[j], v))
+          return {};
+      }
       return a;
     }
     auto ac = staticValue(n->lhs), bc = staticValue(n->rhs);
@@ -928,14 +937,20 @@ bool storeInjective(E e, int64_t divisor, int64_t stride, int64_t period) {
     auto r = ac ? *b : *a;
     auto factor = ac ? *ac : *bc;
     for (auto &v : r)
-      v *= factor;
+      if (llvm::MulOverflow(v, factor, v))
+        return {};
     return r;
   };
-  auto c = coeff(e);
+  return coeff(e);
+}
+bool storeInjective(E e, int64_t divisor, int64_t stride, int64_t period) {
+  // Conservative affine proof: positive inner stride and disjoint row spans.
+  auto c = laneDivRemCoefficients(e);
   if (!c)
     return false;
-  int64_t inner = (*c)[0] + (*c)[2] * stride;
-  int64_t advance = (*c)[0] * period + (*c)[1] * (stride * period / divisor);
+  __int128 inner = (*c)[0] + (__int128)(*c)[2] * stride;
+  __int128 advance = (__int128)(*c)[0] * period +
+                     (__int128)(*c)[1] * (stride * period / divisor);
   return period == 1 ? advance > 0 : inner > 0 && advance >= inner * period;
 }
 
@@ -1135,6 +1150,78 @@ LogicalResult rewriteGeneral(Op op, PatternRewriter &b, Plan &p,
   return success();
 }
 
+// K divides D. With P = D/K and phase = (S % D)/K, the row at lane i
+// is S/D + (phase+i)/P. The maximum number of rows includes both partial
+// edges. Only rows intersecting [lo,hi) may be read, even for an empty tile.
+Value loadQuotientRows(triton::LoadOp op, Plan &p, Emitter &em,
+                       PatternRewriter &b, Value lo, Value hi,
+                       Value *outputMask) {
+  auto loc = op.getLoc();
+  auto zero = em.c(0), P = em.c(p.period);
+  auto phase = em.div(em.rem(em.scalar(p.anchorOffset), em.c(p.divisor)),
+                      em.c(p.inputStride));
+  const int64_t rows = 1 + llvm::divideCeil(p.block - 1, p.period);
+  auto first = p.lowers.empty() ? zero : em.div(em.add(phase, lo), P);
+  auto stop = em.div(em.add(em.add(phase, hi), em.c(p.period - 1)), P);
+  Value active = b.createOrFold<arith::CmpIOp>(
+      loc, arith::CmpIPredicate::slt, lo, hi);
+  stop = b.createOrFold<arith::SelectOp>(loc, active, stop, zero);
+  auto offset = em.tensorExpr(p.pointer, zero, {rows}, /*rowOnly=*/true);
+  auto base = em.fill(p.source, {rows});
+  auto ptr = b.create<triton::AddPtrOp>(loc, base.getType(), base, offset);
+  auto rowMask = em.intervalMask(first, stop, rows);
+  auto type = cast<RankedTensorType>(op.getType());
+  // Quotient comparisons are constant across each row. A uniform fallback
+  // can be applied to the small load before expansion, even for an empty mask.
+  Value other;
+  if (!p.hasLinearMask && op.getOther()) {
+    if (auto splat = op.getOther().getDefiningOp<triton::SplatOp>())
+      other = em.fill(splat.getSrc(), {rows});
+    else if (auto c = op.getOther().getDefiningOp<arith::ConstantOp>()) {
+      auto dense = dyn_cast<DenseElementsAttr>(c.getValue());
+      if (dense && dense.isSplat())
+        other = b.create<arith::ConstantOp>(
+            loc, DenseElementsAttr::get(
+                     RankedTensorType::get({rows}, type.getElementType()),
+                     dense.getSplatValue<Attribute>()));
+    }
+  }
+  Value values = markSegmented(b.create<triton::LoadOp>(
+      loc, ptr, rowMask, other, op.getCache(), op.getEvict(),
+      op.getIsVolatile()));
+  Value result;
+  if (p.period >= p.block) {
+    // The block can cross at most one boundary. Never allocate a tensor
+    // proportional to a period that can be much larger than the block.
+    auto one = em.c(1);
+    auto left = b.create<triton::BroadcastOp>(loc, type,
+                                              em.extract(values, zero, one));
+    auto right = b.create<triton::BroadcastOp>(loc, type,
+                                               em.extract(values, one, one));
+    auto split = em.min(em.c(p.block), em.sub(P, phase));
+    auto before = em.intervalMask(zero, split, p.block);
+    result = b.create<arith::SelectOp>(loc, before, left, right);
+  } else {
+    auto expanded = b.create<triton::ExpandDimsOp>(loc, values, 1);
+    auto tile = b.create<triton::BroadcastOp>(
+        loc, RankedTensorType::get({rows, p.period}, type.getElementType()),
+        expanded);
+    result = em.extract(em.flatten(tile), phase, em.c(p.block));
+  }
+  bool restoreOther = op.getOther() && !other;
+  if (restoreOther || outputMask) {
+    Value mask = em.intervalMask(lo, hi, p.block);
+    if (outputMask)
+      *outputMask = mask;
+    if (restoreOther) {
+      auto select = b.create<arith::SelectOp>(loc, mask, result, op.getOther());
+      select->setAttr("tts.preserve_lane_fallback", b.getUnitAttr());
+      result = select;
+    }
+  }
+  return result;
+}
+
 template <typename Op>
 LogicalResult rewrite(Op op, PatternRewriter &b, bool optimize,
                       Value *outputMask = nullptr,
@@ -1188,6 +1275,32 @@ LogicalResult rewrite(Op op, PatternRewriter &b, bool optimize,
     hi = em.min(hi, em.bound(x));
   lo = em.min(block, em.max(zero, lo));
   hi = em.min(block, em.max(lo, hi));
+  bool completePeriods = alignedOrigin && p.block % p.period == 0;
+  if constexpr (!isLoad) {
+    // A quotient in the mask alone does not split a contiguous destination.
+    // Its intersection with the linear bounds is exactly [lo, hi). Retain
+    // a single masked transfer, including when the entire block is inactive.
+    auto dst = linear(p.pointer);
+    if (!completePeriods && dst.valid && dst.stride == 1 &&
+        p.remLowers.empty() && p.remUppers.empty()) {
+      auto mask = em.intervalMask(lo, hi, p.block);
+      markSegmented(b.create<triton::StoreOp>(
+          op.getLoc(), op.getPtr(), op.getValue(), mask, op.getBoundaryCheck(),
+          op.getCache(), op.getEvict()));
+      b.eraseOp(op);
+      return success();
+    }
+  } else if (!completePeriods && p.block > 1 && p.inputStride < p.divisor &&
+             p.remLowers.empty() && p.remUppers.empty() &&
+             constantWithinPiece(p.pointer, p)) {
+    // Keep zero, negative and unproven row strides on the existing path.
+    auto coeff = laneDivRemCoefficients(p.pointer);
+    if (coeff && (*coeff)[1] > 0) {
+      auto value = loadQuotientRows(op, p, em, b, lo, hi, outputMask);
+      b.replaceOp(op, value);
+      return success();
+    }
+  }
   auto length = em.sub(hi, lo);
   auto origin = em.add(em.scalar(p.anchorOffset), em.mul(lo, K));
   auto phase = em.rem(origin, D);

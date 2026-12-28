@@ -33,6 +33,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/OwningOpRef.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
@@ -124,6 +125,162 @@ TritonToStructuredPass::processSplatBinaryOperations(ModuleOp moduleOp) {
     return failure();
   }
   return success();
+}
+
+// A shifted broadcast projects row r to lanes with (phase + lane) / period
+// equal to r. Pure pointwise operations commute with a shared projection.
+// Keeping their operands compact avoids vector arithmetic on unaligned slices.
+static bool sinkRowExpansion(triton::StoreOp store) {
+  if (!store->hasAttr("tts.segmented"))
+    return false;
+  auto dst = dyn_cast<RankedTensorType>(store.getValue().getType());
+  if (!dst || dst.getRank() != 1 || dst.getEncoding() || !dst.hasStaticShape() ||
+      !isa<FloatType>(dst.getElementType()))
+    return false;
+  tensor::ExtractSliceOp pattern;
+  ArrayRef<int64_t> tile;
+  IRMapping mapping;
+  SmallVector<Operation *> ops;
+  llvm::SmallPtrSet<Operation *, 32> seen;
+  auto match = [&](auto &&self, Value v) -> bool {
+    auto *op = v.getDefiningOp();
+    auto ty = dyn_cast<RankedTensorType>(v.getType());
+    if (!op || op->getBlock() != store->getBlock() || !ty ||
+        ty.getShape() != dst.getShape() || ty.getEncoding())
+      return false;
+    if (!seen.insert(op).second)
+      return true;
+    // Bound the backward walk. Validation finishes before any IR is emitted.
+    if (seen.size() > 64)
+      return false;
+    if (auto slice = dyn_cast<tensor::ExtractSliceOp>(op)) {
+      auto flat = slice.getSource().getDefiningOp<tensor::CollapseShapeOp>();
+      if (!flat || !flat->hasOneUse() || flat.getSrcType().getRank() != 2 ||
+          slice.getStaticStrides().size() != 1 ||
+          slice.getStaticStrides()[0] != 1)
+        return false;
+      auto broadcast = flat.getSrc().getDefiningOp<triton::BroadcastOp>();
+      if (!broadcast || !broadcast->hasOneUse())
+        return false;
+      auto expand = broadcast.getSrc().getDefiningOp<triton::ExpandDimsOp>();
+      if (!expand || expand.getAxis() != 1)
+        return false;
+      auto load = expand.getSrc().getDefiningOp<triton::LoadOp>();
+      if (!load || !load->hasAttr("tts.segmented") || load.getIsVolatile())
+        return false;
+      auto shape = flat.getSrcType().getShape();
+      if (shape[0] < 2 || shape[0] >= dst.getDimSize(0) || shape[1] < 2 ||
+          cast<RankedTensorType>(load.getType()).getDimSize(0) != shape[0] ||
+          (pattern && (shape != tile ||
+                       !llvm::equal(slice.getMixedOffsets(),
+                                    pattern.getMixedOffsets()))))
+        return false;
+      tile = shape;
+      pattern = slice;
+      mapping.map(v, load.getResult());
+      return true;
+    }
+    if (auto c = dyn_cast<arith::ConstantOp>(op)) {
+      auto d = dyn_cast<DenseElementsAttr>(c.getValue());
+      if (!d || !d.isSplat())
+        return false;
+    } else if (!isa<triton::SplatOp>(op)) {
+      if (!isa<arith::ExtFOp, arith::TruncFOp, arith::AddFOp, arith::SubFOp,
+               arith::MulFOp, arith::DivFOp, arith::CmpFOp, arith::SelectOp,
+               math::ExpOp, math::RsqrtOp, math::FloorOp>(op) ||
+          !isSpeculatable(op) || !isMemoryEffectFree(op))
+        return false;
+      for (auto x : op->getOperands())
+        if (!self(self, x))
+          return false;
+    }
+    ops.push_back(op);
+    return true;
+  };
+  if (!match(match, store.getValue()) || !pattern || ops.empty())
+    return false;
+  // Do not duplicate arithmetic or an expansion used by another consumer.
+  for (auto *op : seen)
+    if (!isa<arith::ConstantOp, triton::SplatOp>(op))
+      for (auto &use : op->getUses())
+        if (&use != &store.getValueMutable() && !seen.contains(use.getOwner()))
+          return false;
+  OpBuilder b(store);
+  for (auto *op : ops) {
+    auto v = op->getResult(0);
+    auto ty = RankedTensorType::get(
+        {tile[0]}, cast<RankedTensorType>(v.getType()).getElementType());
+    if (auto c = dyn_cast<arith::ConstantOp>(op)) {
+      auto d = cast<DenseElementsAttr>(c.getValue());
+      auto attr = DenseElementsAttr::get(ty, d.getSplatValue<Attribute>());
+      mapping.map(v, b.create<arith::ConstantOp>(c.getLoc(), attr).getResult());
+    } else {
+      auto *copy = b.clone(*op, mapping);
+      copy->getResult(0).setType(ty);
+    }
+  }
+  auto loc = store.getLoc();
+  Value rows = mapping.lookup(store.getValue());
+  auto expanded = b.create<triton::ExpandDimsOp>(loc, rows, 1);
+  auto broadcast = b.create<triton::BroadcastOp>(
+      loc, RankedTensorType::get(tile, dst.getElementType()), expanded);
+  auto flat = b.create<tensor::CollapseShapeOp>(
+      loc, broadcast, ArrayRef<ReassociationIndices>{{0, 1}});
+  auto result = b.create<tensor::ExtractSliceOp>(
+      loc, flat, pattern.getMixedOffsets(), pattern.getMixedSizes(),
+      pattern.getMixedStrides());
+  store.getValueMutable().assign(result.getResult());
+  return true;
+}
+
+// Preserve the fallback on partial rows before a reduction. Lowering the
+// select to a narrow transfer into a pre-filled tile can overwrite part of
+// its padding. Use the same contract as segmented loads for these lanes.
+static void preserveReductionTail(arith::SelectOp op) {
+  auto type = dyn_cast<RankedTensorType>(op.getType());
+  if (!type || type.getRank() != 2 || type.getEncoding() ||
+      !type.hasStaticShape() || !type.getElementType().isF32())
+    return;
+  auto br = op.getCondition().getDefiningOp<triton::BroadcastOp>();
+  if (!br)
+    return;
+  auto expand = br.getSrc().getDefiningOp<triton::ExpandDimsOp>();
+  if (!expand || expand.getAxis() != 0)
+    return;
+  auto cmp = expand.getSrc().getDefiningOp<arith::CmpIOp>();
+  if (!cmp || cmp.getPredicate() != arith::CmpIPredicate::slt)
+    return;
+  auto range = cmp.getLhs().getDefiningOp<triton::MakeRangeOp>();
+  auto limit = cmp.getRhs().getDefiningOp<arith::ConstantOp>();
+  auto other = op.getFalseValue().getDefiningOp<arith::ConstantOp>();
+  if (!range || range.getStart() != 0 || range.getEnd() != type.getDimSize(1) ||
+      !limit || !other)
+    return;
+  auto upper = dyn_cast<DenseIntElementsAttr>(limit.getValue());
+  auto fill = dyn_cast<DenseElementsAttr>(other.getValue());
+  if (!upper || !upper.isSplat() || !fill || !fill.isSplat())
+    return;
+  int64_t n = upper.getSplatValue<APInt>().getSExtValue();
+  int64_t width = type.getDimSize(1);
+  // The transfer granularity is 32 bytes. Test the row size in elements.
+  constexpr int64_t blockElements = 32 / sizeof(float);
+  if (n <= 0 || n >= width || n % blockElements == 0 ||
+      width % blockElements != 0 ||
+      op->hasAttr("tts.preserve_lane_fallback"))
+    return;
+  Value product = op.getTrueValue();
+  if (auto loop = product.getDefiningOp<scf::ForOp>()) {
+    if (loop->getNumResults() != 1)
+      return;
+    product = loop.getBody()->getTerminator()->getOperand(0);
+  }
+  if (!product.getDefiningOp<triton::DotOp>() ||
+      !llvm::any_of(op->getUsers(), [](Operation *user) {
+        auto reduce = dyn_cast<triton::ReduceOp>(user);
+        return reduce && reduce.getAxis() == 1;
+      }))
+    return;
+  op->setAttr("tts.preserve_lane_fallback", UnitAttr::get(op.getContext()));
 }
 
 void TritonToStructuredPass::runOnOperation() {
@@ -282,7 +439,19 @@ void TritonToStructuredPass::runOnOperation() {
   pm.addPass(createCanonicalizerPass());
   if (failed(runPipeline(pm, getOperation()))) {
     moduleOp->emitWarning("Canonicalize failed");
+    return;
   }
+  // CSE above makes equality of the offsets an SSA identity check.
+  bool changed = false;
+  moduleOp.walk([&](triton::StoreOp store) {
+    changed |= sinkRowExpansion(store);
+  });
+  if (changed && failed(runPipeline(pm, getOperation()))) {
+    signalPassFailure();
+    return;
+  }
+  if (optimizeDynamicOffset)
+    moduleOp.walk(preserveReductionTail);
 }
 
 std::unique_ptr<OperationPass<ModuleOp>>
